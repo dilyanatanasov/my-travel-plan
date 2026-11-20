@@ -24,7 +24,9 @@ RUN npm run build
 RUN printf '{"version":"%s"}' "$VITE_APP_VERSION" > dist/version.json
 
 # Production stage
-FROM nginx:alpine
+# Pinned, not floating: the HTTP/2 RCEs (CVE-2026-123633, CVE-2026-123007) are
+# fixed in 1.31.9, and the templates turn http2 on. Never go below this.
+FROM nginx:1.31.9-alpine
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
