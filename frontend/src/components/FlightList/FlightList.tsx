@@ -6,7 +6,8 @@ import {
 } from '../../features/flights/flightsApi';
 import { useToast } from '../Toast/ToastProvider';
 import FlightCard from './FlightCard';
-import TripShareDialog from '../../features/share/TripShareDialog';
+import LazyBoundary from '../LazyBoundary';
+import { TripShareDialog } from '../../lazyParts';
 import type { FlightJourney } from '../../types';
 import { legEndpoints } from '../FlightMap/routeUtils';
 
@@ -320,10 +321,20 @@ function FlightList() {
       )}
 
       {shareJourney && (
-        <TripShareDialog
-          journey={shareJourney}
-          onClose={() => setShareJourney(null)}
-        />
+        <LazyBoundary
+          fallback={null}
+          onError={() => {
+            setShareJourney(null);
+            showToast('Could not open sharing. Please try again.', {
+              tone: 'error',
+            });
+          }}
+        >
+          <TripShareDialog
+            journey={shareJourney}
+            onClose={() => setShareJourney(null)}
+          />
+        </LazyBoundary>
       )}
     </div>
   );

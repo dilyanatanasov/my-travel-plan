@@ -1,18 +1,21 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import TravelMap from '../components/TravelMap';
-import FlightForm from '../components/FlightForm';
-import ImportFlights from '../components/FlightForm/ImportFlights';
-import FlightList from '../components/FlightList';
-import FlightStats from '../components/FlightStats';
-import CountryList from '../components/CountryList';
-import CountrySelector from '../components/CountrySelector';
 import SectionRail from '../components/AppShell/SectionRail';
 import MobileTabBar from '../components/AppShell/MobileTabBar';
 import SectionPanel from '../components/AppShell/SectionPanel';
-import OverviewPanel from '../components/AppShell/OverviewPanel';
-import PlayPanel from '../components/AppShell/PlayPanel';
-import SharePanel from '../features/share/SharePanel';
+import LazyBoundary from '../components/LazyBoundary';
+import {
+  CountriesPanel,
+  FlightStats,
+  JourneysPanel,
+  MAP_SCREEN_PARTS,
+  OverviewPanel,
+  PlayPanel,
+  SharePanel,
+} from '../lazyParts';
+import { preloadWhenIdle } from '../lib/lazyPart';
+import { loadWorldAtlas } from '../lib/worldAtlas';
 import MapPeekBar from '../components/AppShell/MapPeekBar';
 import MapTour from '../components/TravelMap/MapTour';
 import { useGetFlightSummaryQuery } from '../features/flights/flightsApi';
@@ -78,6 +81,21 @@ function TravelMapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
+  // The other parts of this screen, once the map is done with the network.
+  useEffect(() => {
+    let cancel: (() => void) | null = null;
+    let isGone = false;
+    loadWorldAtlas()
+      .catch(() => undefined)
+      .then(() => {
+        if (!isGone) cancel = preloadWhenIdle(MAP_SCREEN_PARTS);
+      });
+    return () => {
+      isGone = true;
+      cancel?.();
+    };
+  }, []);
+
   // "Where do they stay the most" - null section means the bare map.
   useSectionDwell(activeSection ?? 'map');
 
@@ -90,11 +108,6 @@ function TravelMapPage() {
   const { data: flightSummary } = useGetFlightSummaryQuery();
   const { changeCountry, undoChange, removeVisitWithUndo } = useVisitActions();
   const { showToast } = useToast();
-
-  const visitedCountryIds = useMemo(
-    () => new Set(visits.map((v) => v.countryId)),
-    [visits]
-  );
 
   const handleAddCountry = useCallback(
     (country: Country) => {
@@ -208,41 +221,18 @@ function TravelMapPage() {
 
       case 'countries':
         return (
-          <div className="space-y-5">
-            <div>
-              <h3 className="text-sm font-medium text-ink mb-2">Add a country</h3>
-              <CountrySelector
-                countries={countries}
-                visitedCountryIds={visitedCountryIds}
-                onAddCountry={handleAddCountry}
-              />
-            </div>
-            <CountryList
-              visits={visits}
-              isLoading={visitsLoading}
-              onRemove={removeVisitWithUndo}
-              onUpdateVisitType={(visit, visitType) =>
-                changeCountry(visit.country, { visitType })
-              }
-            />
-          </div>
+          <CountriesPanel
+            countries={countries}
+            visits={visits}
+            isLoading={visitsLoading}
+            onAddCountry={handleAddCountry}
+            changeCountry={changeCountry}
+            removeVisitWithUndo={removeVisitWithUndo}
+          />
         );
 
       case 'flights':
-        return (
-          <div className="space-y-6">
-            {/* "Past or future?" was a real question (friend feedback,
-                2026-08-17) - answer it before the form does. */}
-            <p className="text-xs text-ink-muted -mb-3">
-              Your travel log - flights, trains and drives you&rsquo;ve
-              taken. A future date is kept as a plan and stays out of your
-              stats until it happens.
-            </p>
-            <FlightForm />
-            <ImportFlights />
-            <FlightList />
-          </div>
-        );
+        return <JourneysPanel />;
 
       case 'stats':
         return <FlightStats />;
@@ -252,14 +242,17 @@ function TravelMapPage() {
     }
   })();
 
-  // One source for both layouts: full-view replaces the map, the dock sits
-  // beside it, but the content is the same component either way.
-  const sectionBody = panelContent;
+  // One source for both layouts: full-view covers the map, the dock sits
+  // beside it, but the content is the same component either way. Keyed, so a
+  // part that failed to load does not leave its message in the next section.
+  const sectionBody = (
+    <LazyBoundary key={activeSection}>{panelContent}</LazyBoundary>
+  );
 
   // On a phone a section takes the whole screen. A half-height sheet left the
   // forms cramped and the map above it largely covered by the filter card
   // anyway, so the map was paying rent it could not afford.
-  const showMobileFullSection = !isDesktop && section !== null;
+  const isMapCovered = section !== null && (!isDesktop || isFullView);
 
   return (
     // Closing the section on focus is what puts the map on screen in time to
@@ -274,7 +267,31 @@ function TravelMapPage() {
       <div className="flex-1 min-w-0 flex flex-col">
         <div className="flex-1 min-h-0 flex">
           <div className="flex-1 min-w-0 relative">
-            {showMobileFullSection || isFullView ? (
+            {/*
+              The map stays mounted under a section that covers it. Taking it
+              down meant rebuilding every country on the way back, and losing
+              the place you had zoomed to. Hidden, it is neither painted nor
+              reachable by keyboard or screen reader.
+            */}
+            <div className={`absolute inset-0 ${isMapCovered ? 'invisible' : ''}`}>
+              <TravelMap isCovered={isMapCovered} />
+              {/*
+                One tour instead of two hint cards (friend feedback,
+                2026-08-17): the old empty-map hint and the gesture hint
+                overlapped and said half of this each. Once per device.
+              */}
+              <MapTour />
+
+              <MapPeekBar
+                countriesVisited={overviewStats.tripCount}
+                worldPercent={overviewStats.worldPercent}
+                journeys={flightSummary?.totalJourneys ?? 0}
+                overlandKm={flightSummary?.overlandDistanceKm ?? 0}
+                onOpenOverview={() => setActiveSection('overview')}
+              />
+            </div>
+
+            {isMapCovered && (
               // Keyed so switching section starts at the top rather than
               // inheriting the previous section's scroll offset.
               <div
@@ -297,24 +314,6 @@ function TravelMapPage() {
                   {sectionBody}
                 </div>
               </div>
-            ) : (
-              <>
-                <TravelMap />
-                {/*
-                  One tour instead of two hint cards (friend feedback,
-                  2026-08-17): the old empty-map hint and the gesture hint
-                  overlapped and said half of this each. Once per device.
-                */}
-                <MapTour />
-
-                <MapPeekBar
-                  countriesVisited={overviewStats.tripCount}
-                  worldPercent={overviewStats.worldPercent}
-                  journeys={flightSummary?.totalJourneys ?? 0}
-                  overlandKm={flightSummary?.overlandDistanceKm ?? 0}
-                  onOpenOverview={() => setActiveSection('overview')}
-                />
-              </>
             )}
           </div>
 
@@ -326,7 +325,7 @@ function TravelMapPage() {
               isOpen
               onClose={() => setActiveSection(null)}
             >
-              {panelContent}
+              {sectionBody}
             </SectionPanel>
           )}
         </div>

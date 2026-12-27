@@ -390,7 +390,7 @@ function RouteBuilder({ onSubmit, isLoading }: RouteBuilderProps) {
             htmlFor="journey-year"
             className="block text-sm font-medium text-ink mb-1"
           >
-            When (optional — year is enough)
+            When (optional - year is enough)
           </label>
           {/*
             Progressive, not all-or-nothing: "May 2019" and "2016" are real

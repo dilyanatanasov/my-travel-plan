@@ -28,7 +28,11 @@ import RouteTooltip from '../FlightMap/RouteTooltip';
 import JourneyHighlight from '../FlightMap/JourneyHighlight';
 import ArrivalChip from '../FlightMap/ArrivalChip';
 import SelectedJourneyCard from './SelectedJourneyCard';
-import TripShareDialog from '../../features/share/TripShareDialog';
+import ContrailLoader from '../ContrailLoader';
+import LazyBoundary from '../LazyBoundary';
+import { GlobeView, TripShareDialog } from '../../lazyParts';
+import { readGlobeMode, saveGlobeMode } from './globeMode';
+import { useToast } from '../Toast/ToastProvider';
 import type { TravelMapSettings } from './MapControlPanel';
 import MapTopControls from './MapTopControls';
 import MapZoomControls from './MapZoomControls';
@@ -56,7 +60,6 @@ import {
 } from './useCountryInteraction';
 import { useBackToClose } from './useBackToClose';
 import ReplayControl from './ReplayControl';
-import GlobeView from './GlobeView';
 import RouteChooser from './RouteChooser';
 import StopDetailCard from './StopDetailCard';
 import type { AggregatedRoute } from '../FlightMap/routeUtils';
@@ -91,24 +94,24 @@ const DEFAULT_SETTINGS: TravelMapSettings = {
   showAirports: true,
 };
 
-/**
- * Globe mode persists like a display preference, not a session whim: someone
- * who chose to look at their world as a globe gets it back next visit.
- */
-const GLOBE_MODE_KEY = 'contrail:globe-mode';
-
 /** The map itself, as opposed to the cards and controls floating over it. */
 function isOnMap(target: EventTarget): boolean {
   return target instanceof Element && target.closest('.rsm-svg') !== null;
 }
 
-function TravelMap() {
+interface TravelMapProps {
+  /** A section is over the whole map, which stays mounted but hidden. */
+  isCovered?: boolean;
+}
+
+function TravelMap({ isCovered = false }: TravelMapProps) {
   // Data queries
   const { data: visits = [] } = useGetVisitsQuery();
   const { data: countries = [] } = useGetCountriesQuery();
   const { data: flights = [] } = useGetFlightsQuery();
 
   const { changeCountry, undoChange, removeVisitWithUndo } = useVisitActions();
+  const { showToast } = useToast();
 
   // State
   const [settings, setSettings] = useState<TravelMapSettings>(DEFAULT_SETTINGS);
@@ -120,20 +123,10 @@ function TravelMap() {
     canvas and this component keeps owning the data, settings, filters and
     the replay clock — so switching modes never loses state.
   */
-  const [globeMode, setGlobeMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(GLOBE_MODE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [globeMode, setGlobeMode] = useState<boolean>(readGlobeMode);
   const handleGlobeModeChange = useCallback((on: boolean) => {
     setGlobeMode(on);
-    try {
-      localStorage.setItem(GLOBE_MODE_KEY, on ? '1' : '0');
-    } catch {
-      /* private browsing; the mode simply does not persist */
-    }
+    saveGlobeMode(on);
     // Which mode, never what it shows.
     track('map_interact', { kind: on ? 'globe-on' : 'globe-off' });
   }, []);
@@ -226,6 +219,18 @@ function TravelMap() {
   );
   const [hoveredRoute, setHoveredRoute] = useState<AggregatedRoute | null>(null);
 
+  /*
+    The tap chooser (owner pick, 2026-08-18): a tap where several route
+    hit strokes stack opens a "which did you mean" popover instead of
+    selecting whichever painted last - including the country buried
+    under the bundle.
+  */
+  const [routeChooser, setRouteChooser] = useState<{
+    candidates: AggregatedRoute[];
+    point: { x: number; y: number };
+    countryIso: string | null;
+  } | null>(null);
+
   const isDesktop = useIsDesktop();
   const closeCards = useCallback(() => {
     // On a phone the layers panel is one more card over the map.
@@ -258,6 +263,19 @@ function TravelMap() {
     the arc and the direction all come for free.
   */
   const replay = useJourneyReplay(flights);
+
+  /*
+    Nothing may go on behind a section that covers the map: a replay would
+    keep humming, and an open card would take the next Back for itself.
+  */
+  const { stop: stopReplay } = replay;
+  useEffect(() => {
+    if (!isCovered) return;
+    stopReplay();
+    closeCards();
+    setHoveredCountry(null);
+    setRouteChooser(null);
+  }, [isCovered, stopReplay, closeCards]);
 
   /*
     The replay narrates EVERYTHING, so pressing Play clears whatever filters
@@ -418,17 +436,6 @@ function TravelMap() {
     [closeCards],
   );
 
-  /*
-    The tap chooser (owner pick, 2026-08-18): a tap where several route
-    hit strokes stack opens a "which did you mean" popover instead of
-    selecting whichever painted last - including the country buried
-    under the bundle.
-  */
-  const [routeChooser, setRouteChooser] = useState<{
-    candidates: AggregatedRoute[];
-    point: { x: number; y: number };
-    countryIso: string | null;
-  } | null>(null);
   isChooserOpenRef.current = routeChooser !== null;
   const closeRouteChooser = useCallback(() => setRouteChooser(null), []);
 
@@ -870,62 +877,86 @@ function TravelMap() {
     />
   );
 
+  // Portals to body, so it serves the flat map and the globe alike.
+  const shareDialog = shareJourney && (
+    <LazyBoundary
+      fallback={null}
+      onError={() => {
+        setShareJourney(null);
+        showToast('Could not open sharing. Please try again.', {
+          tone: 'error',
+        });
+      }}
+    >
+      <TripShareDialog
+        journey={shareJourney}
+        onClose={() => setShareJourney(null)}
+      />
+    </LazyBoundary>
+  );
+
   if (globeMode) {
     return (
       <>
-      <GlobeView
-        containerRef={containerRef}
-        width={width}
-        height={height}
-        markerScale={markerScale}
-        mapSummary={mapSummary}
-        countryDisplayMap={
-          replay.isActive ? replayCountryDisplayMap : countryDisplayMap
-        }
-        settings={settings}
-        onSettingsChange={setSettings}
-        filters={filters}
-        onFiltersChange={setFilters}
-        filterAirports={filterOptions.airports}
-        filterYears={filterOptions.years}
-        isControlPanelOpen={isControlPanelOpen}
-        onControlPanelOpenChange={setIsControlPanelOpen}
-        onGlobeModeChange={handleGlobeModeChange}
-        routes={replay.isActive ? replayRoutes : routes}
-        maxRouteCount={replay.isActive ? replayMaxRouteCount : maxRouteCount}
-        airports={replay.isActive ? replayAirports : airports}
-        airportVisitCounts={airportVisitCounts}
-        countries={countries}
-        countryCentroids={countryCentroids}
-        countryBounds={countryBounds}
-        onCentroids={handleCentroids}
-        replay={replayForUi}
-        onCountryClick={handleCountryClick}
-        onCountryLongPress={handleCountryLongPress}
-        detailCard={countryDetailCard || stopDetailCard || undefined}
-        selectedJourney={selectedJourney}
-        onSelectRoute={handleSelectRoute}
-        onPressStart={handlePointerDownCapture}
-        onMapClick={handleContainerClick}
-        journeyCard={selectedJourneyCard || undefined}
-        onSelectStop={handleSelectStop}
-        postcard={postcard}
-        audioMuted={muted}
-        onToggleAudioMuted={toggleMuted}
-        landedIsoCode={landedIsoCode}
-        popAirport={popAirport}
-        yearChip={yearChip}
-        stats={stats}
-        homeCenter={openingCenter}
-      />
-      {/* The share dialog portals to body; sharing works from the
-          globe's journey card too. */}
-      {shareJourney && (
-        <TripShareDialog
-          journey={shareJourney}
-          onClose={() => setShareJourney(null)}
-        />
-      )}
+        {/* The flat map stands in for a globe that will not load. */}
+        <LazyBoundary
+          onError={() => setGlobeMode(false)}
+          fallback={
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{ backgroundColor: colors.ocean }}
+            >
+              <ContrailLoader />
+            </div>
+          }
+        >
+          <GlobeView
+            containerRef={containerRef}
+            width={width}
+            height={height}
+            markerScale={markerScale}
+            mapSummary={mapSummary}
+            countryDisplayMap={
+              replay.isActive ? replayCountryDisplayMap : countryDisplayMap
+            }
+            settings={settings}
+            onSettingsChange={setSettings}
+            filters={filters}
+            onFiltersChange={setFilters}
+            filterAirports={filterOptions.airports}
+            filterYears={filterOptions.years}
+            isControlPanelOpen={isControlPanelOpen}
+            onControlPanelOpenChange={setIsControlPanelOpen}
+            onGlobeModeChange={handleGlobeModeChange}
+            routes={replay.isActive ? replayRoutes : routes}
+            maxRouteCount={replay.isActive ? replayMaxRouteCount : maxRouteCount}
+            airports={replay.isActive ? replayAirports : airports}
+            airportVisitCounts={airportVisitCounts}
+            countries={countries}
+            countryCentroids={countryCentroids}
+            countryBounds={countryBounds}
+            onCentroids={handleCentroids}
+            replay={replayForUi}
+            onCountryClick={handleCountryClick}
+            onCountryLongPress={handleCountryLongPress}
+            detailCard={countryDetailCard || stopDetailCard || undefined}
+            selectedJourney={selectedJourney}
+            onSelectRoute={handleSelectRoute}
+            onPressStart={handlePointerDownCapture}
+            onMapClick={handleContainerClick}
+            journeyCard={selectedJourneyCard || undefined}
+            onSelectStop={handleSelectStop}
+            postcard={postcard}
+            audioMuted={muted}
+            onToggleAudioMuted={toggleMuted}
+            landedIsoCode={landedIsoCode}
+            popAirport={popAirport}
+            yearChip={yearChip}
+            stats={stats}
+            homeCenter={openingCenter}
+          />
+        </LazyBoundary>
+        {shareDialog}
       </>
     );
   }
@@ -1208,12 +1239,7 @@ function TravelMap() {
 
       {selectedJourneyCard}
 
-      {shareJourney && (
-        <TripShareDialog
-          journey={shareJourney}
-          onClose={() => setShareJourney(null)}
-        />
-      )}
+      {shareDialog}
 
       {/* Same berth as the journey card — they are never open together. */}
       {countryDetailCard}

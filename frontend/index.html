@@ -40,18 +40,15 @@
     <meta name="twitter:image" content="%VITE_PUBLIC_URL%/og-image.png" />
 
     <!--
-      Organic's two typefaces: Caprasimo for display numbers and screen
-      titles, Figtree for everything else. preconnect because the font CSS
-      and the font files come from two different origins, and without it the
-      second DNS+TLS handshake happens only after the first stylesheet lands.
-      display=swap so text paints in the fallback immediately rather than
-      leaving headings blank while the font downloads.
+      The interface face, fetched alongside the bundle rather than after the
+      stylesheet names it. Vite swaps in the fingerprinted path.
     -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;700;800&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="/src/assets/fonts/figtree-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
 
     <!-- Icons -->

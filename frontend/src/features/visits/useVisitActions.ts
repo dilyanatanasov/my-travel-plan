@@ -62,3 +62,5 @@ export function useVisitActions() {
 
   return { changeCountry, undoChange, removeVisitWithUndo };
 }
+
+export type VisitActions = ReturnType<typeof useVisitActions>;
