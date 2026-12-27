@@ -125,7 +125,11 @@ export const authApi = apiSlice.injectEndpoints({
       }),
     }),
 
-    verifyEmail: builder.mutation<{ ok: boolean }, { token: string }>({
+    /** 403 means: not signed in to that account here, so send its password. */
+    verifyEmail: builder.mutation<
+      { ok: boolean },
+      { token: string; password?: string }
+    >({
       query: (body) => ({
         url: '/auth/verify-email',
         method: 'POST',

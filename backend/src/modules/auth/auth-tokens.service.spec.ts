@@ -118,4 +118,25 @@ describe('AuthTokensService', () => {
       await expect(service.redeem(raw, 'reset')).resolves.toBeNull();
     });
   });
+
+  describe('peek', () => {
+    it('names the owner without using the token up', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 42,
+        userId: 7,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      await expect(service.peek('raw', 'verify')).resolves.toBe(7);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses an expired token', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 42,
+        userId: 7,
+        expiresAt: new Date(Date.now() - 1000),
+      });
+      await expect(service.peek('raw', 'verify')).resolves.toBeNull();
+    });
+  });
 });

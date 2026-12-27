@@ -52,15 +52,31 @@ export class AuthTokensService {
   }
 
   /**
+   * Whose token this is, without using it up - for when the caller has more
+   * to check before redeeming. Null for anything `redeem` would refuse.
+   */
+  async peek(raw: string, type: AuthTokenType): Promise<number | null> {
+    return (await this.findUsable(raw, type))?.userId ?? null;
+  }
+
+  private async findUsable(
+    raw: string,
+    type: AuthTokenType,
+  ): Promise<AuthToken | null> {
+    const token = await this.tokenRepository.findOne({
+      where: { tokenHash: this.hashToken(raw), type, usedAt: IsNull() },
+    });
+    return token && token.expiresAt.getTime() >= Date.now() ? token : null;
+  }
+
+  /**
    * Redeem a raw token: must match, be of the right type, unexpired and
    * unused. Marks it used and returns the owning user id, or null — the
    * caller turns null into one uniform error, never a reason.
    */
   async redeem(raw: string, type: AuthTokenType): Promise<number | null> {
-    const token = await this.tokenRepository.findOne({
-      where: { tokenHash: this.hashToken(raw), type, usedAt: IsNull() },
-    });
-    if (!token || token.expiresAt.getTime() < Date.now()) {
+    const token = await this.findUsable(raw, type);
+    if (!token) {
       return null;
     }
 
