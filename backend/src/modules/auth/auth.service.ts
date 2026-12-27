@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
@@ -125,6 +126,19 @@ export class AuthService {
       return typeof payload?.sub === 'number' ? payload.sub : undefined;
     } catch {
       return undefined;
+    }
+  }
+
+  /** Whether a session token is a live one for this very account. */
+  private isSessionOf(user: User, token?: string): boolean {
+    if (!token) return false;
+    try {
+      const payload = this.jwtService.verify<JwtPayload>(token);
+      return (
+        payload?.sub === user.id && (payload.tv ?? 0) === (user.tokenVersion ?? 0)
+      );
+    } catch {
+      return false;
     }
   }
 
@@ -293,10 +307,46 @@ export class AuthService {
     );
   }
 
-  async verifyEmail(token: string): Promise<void> {
-    const userId = await this.authTokensService.redeem(token, 'verify');
-    if (userId === null) {
-      throw new BadRequestException('This link is invalid or has expired');
+  /**
+   * The link proves who reads the inbox, not who opened the account: anyone
+   * can sign up with somebody else's address. Marking the account verified
+   * on the click alone would leave a stranger's password on it, so the
+   * person clicking must also be the one holding the account - signed in to
+   * it here, or able to give its password. An address owner who is neither
+   * goes through the password reset, which removes the stranger.
+   */
+  async verifyEmail(
+    token: string,
+    proof: { sessionToken?: string; password?: string } = {},
+  ): Promise<void> {
+    const invalid = () =>
+      new BadRequestException('This link is invalid or has expired');
+
+    // Looked up first and used up last, so a mistyped password does not
+    // cost the person their link.
+    const userId = await this.authTokensService.peek(token, 'verify');
+    const user =
+      userId === null
+        ? null
+        : await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw invalid();
+    }
+
+    if (!this.isSessionOf(user, proof.sessionToken)) {
+      if (!proof.password) {
+        throw new ForbiddenException('Enter your password to verify this email');
+      }
+      const matches = user.passwordHash
+        ? await verify(user.passwordHash, proof.password).catch(() => false)
+        : false;
+      if (!matches) {
+        throw new ForbiddenException('Wrong password');
+      }
+    }
+
+    if ((await this.authTokensService.redeem(token, 'verify')) === null) {
+      throw invalid();
     }
     await this.userRepository.update({ id: userId }, { emailVerified: true });
   }

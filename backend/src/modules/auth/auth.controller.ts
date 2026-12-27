@@ -155,13 +155,20 @@ export class AuthController {
     return { ok: true };
   }
 
-  /** @Public: the link is often opened in a browser with no session. */
+  /**
+   * @Public: the link is often opened in a browser with no session. There it
+   * answers 403 until the account's password comes with it, so this is
+   * throttled like login.
+   */
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
-  async verifyEmail(@Body() dto: VerifyEmailDto) {
-    await this.authService.verifyEmail(dto.token);
+  async verifyEmail(@Body() dto: VerifyEmailDto, @Req() req: Request) {
+    await this.authService.verifyEmail(dto.token, {
+      sessionToken: req.cookies?.[ACCESS_TOKEN_COOKIE],
+      password: dto.password,
+    });
     return { ok: true };
   }
 
