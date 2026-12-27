@@ -311,7 +311,7 @@ function RouteBuilder({ onSubmit, isLoading }: RouteBuilderProps) {
                 <button
                   type="button"
                   onClick={() => removeLeg(index)}
-                  className="flex-shrink-0 p-2 text-red-500 hover:bg-danger-soft rounded-lg"
+                  className="flex-shrink-0 p-2 text-danger hover:bg-danger-soft rounded-lg"
                 >
                   <svg
                     className="w-5 h-5"
@@ -390,7 +390,7 @@ function RouteBuilder({ onSubmit, isLoading }: RouteBuilderProps) {
             htmlFor="journey-year"
             className="block text-sm font-medium text-ink mb-1"
           >
-            When (optional — year is enough)
+            When (optional - year is enough)
           </label>
           {/*
             Progressive, not all-or-nothing: "May 2019" and "2016" are real

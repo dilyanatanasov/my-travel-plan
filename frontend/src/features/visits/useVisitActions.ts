@@ -1,90 +1,66 @@
 import { useCallback } from 'react';
-import {
-  useAddVisitMutation,
-  useRemoveVisitMutation,
-} from './visitsApi';
+import { useDispatch } from 'react-redux';
+import type { AppDispatch } from '../../store/store';
+import type { Country, Visit } from '../../types';
 import { useToast } from '../../components/Toast/ToastProvider';
-import type { Visit, VisitType } from '../../types';
+import {
+  undoVisitWrite,
+  writeVisit,
+  type VisitChange,
+  type VisitUndo,
+} from './visitWrites';
 
 /**
- * Country add/remove with undo and visible failure.
+ * Editing countries, for the map and the Countries section alike.
  *
- * Two problems this fixes:
- *  - Removing a country destroyed its date, notes and visit type with no
- *    confirmation and no way back. One mis-tap on a small country on a phone
- *    was enough.
- *  - Mutation errors were awaited and then ignored, so with the backend down
- *    clicking a country did nothing at all and said nothing.
+ * Every edit shows at once and returns what it takes to undo it. A refused
+ * write puts the map back and says so; it never fails in silence.
  */
 export function useVisitActions() {
-  const [addVisit] = useAddVisitMutation();
-  const [removeVisit] = useRemoveVisitMutation();
+  const dispatch = useDispatch<AppDispatch>();
   const { showToast } = useToast();
 
-  /** Re-create a removed visit from the snapshot taken before deletion. */
-  const restoreVisit = useCallback(
-    async (visit: Visit) => {
-      try {
-        await addVisit({
-          countryId: visit.countryId,
-          visitedAt: visit.visitedAt
-            ? new Date(visit.visitedAt).toISOString().split('T')[0]
-            : undefined,
-          notes: visit.notes ?? undefined,
-          visitType: visit.visitType || 'trip',
-        }).unwrap();
-        showToast(`${visit.country?.name ?? 'Country'} restored`, {
-          tone: 'success',
-        });
-      } catch {
-        showToast('Could not restore that country', { tone: 'error' });
-      }
+  /** Add a country or change it. An empty change means plain "Visited". */
+  const changeCountry = useCallback(
+    (country: Country, change: VisitChange): VisitUndo => {
+      const { undo, saved } = dispatch(writeVisit(country, change));
+      void saved.then((ok) => {
+        if (!ok) showToast(`Could not save ${country.name}`, { tone: 'error' });
+      });
+      return undo;
     },
-    [addVisit, showToast]
+    [dispatch, showToast],
   );
 
-  /**
-   * Remove a visit, offering undo.
-   *
-   * Takes the whole Visit rather than an id so the undo has the date, notes
-   * and type to restore — an id alone would only bring the country back empty.
-   */
+  const undoChange = useCallback(
+    async (undo: VisitUndo) => {
+      if (!(await dispatch(undoVisitWrite(undo)))) {
+        showToast(`Could not undo ${undo.country.name}`, { tone: 'error' });
+      }
+    },
+    [dispatch, showToast],
+  );
+
+  /** Remove a visit with its date and notes, offering all of it back. */
   const removeVisitWithUndo = useCallback(
     async (visit: Visit) => {
-      const name = visit.country?.name ?? 'Country';
-      try {
-        await removeVisit(visit.id).unwrap();
-        showToast(`Removed ${name}`, {
-          action: { label: 'Undo', onAction: () => restoreVisit(visit) },
+      const name = visit.country.name;
+      const { undo, saved } = dispatch(writeVisit(visit.country, null));
+      showToast(`Removed ${name}`, {
+        key: `visit-${visit.countryId}`,
+        action: { label: 'Undo', onAction: () => undoChange(undo) },
+      });
+      if (!(await saved)) {
+        showToast(`Could not remove ${name}`, {
+          tone: 'error',
+          key: `visit-${visit.countryId}`,
         });
-      } catch {
-        showToast(`Could not remove ${name}`, { tone: 'error' });
       }
     },
-    [removeVisit, restoreVisit, showToast]
+    [dispatch, showToast, undoChange],
   );
 
-  const addVisitForCountry = useCallback(
-    async (
-      countryId: number,
-      countryName?: string,
-      visitType?: VisitType,
-    ) => {
-      try {
-        await addVisit({
-          countryId,
-          visitedAt: new Date().toISOString().split('T')[0],
-          ...(visitType ? { visitType } : {}),
-        }).unwrap();
-      } catch {
-        showToast(
-          countryName ? `Could not add ${countryName}` : 'Could not add country',
-          { tone: 'error' }
-        );
-      }
-    },
-    [addVisit, showToast]
-  );
-
-  return { addVisitForCountry, removeVisitWithUndo, restoreVisit };
+  return { changeCountry, undoChange, removeVisitWithUndo };
 }
+
+export type VisitActions = ReturnType<typeof useVisitActions>;

@@ -1,30 +1,27 @@
 import type { Visit, VisitType } from '../../types';
+import {
+  VISIT_TYPES,
+  VISIT_TYPE_LABELS,
+} from '../../features/visits/visitTypes';
 import CountryFlag from '../ui/CountryFlag';
+import { countryRowId } from './countryRow';
 
 interface CountryListProps {
   visits: Visit[];
   isLoading: boolean;
   /** Takes the whole visit so the caller can offer undo with its full record. */
   onRemove: (visit: Visit) => void;
-  onUpdateVisitType?: (visitId: number, visitType: VisitType) => void;
+  onUpdateVisitType?: (visit: Visit, visitType: VisitType) => void;
 }
 
-// Mirrors the map's visit-type colours so a "Transit" badge here is the same
-// colour as that country on the map.
-const VISIT_TYPE_COLORS: Record<VisitType, { bg: string; text: string }> = {
-  home: { bg: 'bg-map-home/10', text: 'text-map-home' },
-  trip: { bg: 'bg-map-visited/10', text: 'text-map-visited' },
-  lived: { bg: 'bg-map-lived/15', text: 'text-map-lived' },
-  transit: { bg: 'bg-map-transit/20', text: 'text-amber-700' },
-  wishlist: { bg: 'bg-map-wishlist/15', text: 'text-map-wishlist' },
-};
-
-const VISIT_TYPE_LABELS: Record<VisitType, string> = {
-  home: 'Home',
-  trip: 'Visited',
-  lived: 'Lived',
-  transit: 'Transit',
-  wishlist: 'Want to go',
+// Tint and dot carry the map's colour; the words stay in ink. Coloured text
+// on its own tint was close to unreadable for Visited and Transit.
+const VISIT_TYPE_COLORS: Record<VisitType, { tint: string; dot: string }> = {
+  home: { tint: 'bg-map-home/10', dot: 'bg-map-home' },
+  trip: { tint: 'bg-map-visited/15', dot: 'bg-map-visited' },
+  lived: { tint: 'bg-map-lived/15', dot: 'bg-map-lived' },
+  transit: { tint: 'bg-map-transit/20', dot: 'bg-map-transit' },
+  wishlist: { tint: 'bg-map-wishlist/15', dot: 'bg-map-wishlist' },
 };
 
 function CountryList({
@@ -78,7 +75,7 @@ function CountryList({
         <div className="p-6 text-center text-ink-muted">
           <p>No countries visited yet.</p>
           <p className="text-sm mt-1">
-            Click on a country on the map to add it!
+            Search above, or tap a country on the map.
           </p>
         </div>
       ) : (
@@ -87,11 +84,11 @@ function CountryList({
             // Default to 'trip' if visitType is undefined (for existing records)
             const visitType: VisitType = visit.visitType || 'trip';
             const colors = VISIT_TYPE_COLORS[visitType];
-            const label = VISIT_TYPE_LABELS[visitType];
 
             return (
               <li
-                key={visit.id}
+                key={visit.countryId}
+                id={countryRowId(visit.countryId)}
                 className="py-3 flex items-center justify-between gap-3 hover:bg-surface-sunken"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -105,31 +102,37 @@ function CountryList({
                     </p>
                     <div className="flex items-center gap-2 mt-1">
                       {/* Visit Type Badge */}
-                      {onUpdateVisitType ? (
-                        <select
-                          value={visitType}
-                          onChange={(e) =>
-                            onUpdateVisitType(
-                              visit.id,
-                              e.target.value as VisitType
-                            )
-                          }
-                          aria-label={`Visit type for ${visit.country.name}`}
-                          className={`select-field min-h-11 text-xs pl-2 rounded-lg font-medium ${colors.bg} ${colors.text} border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500`}
-                        >
-                          <option value="trip">Visited</option>
-                          <option value="lived">Lived</option>
-                          <option value="transit">Transit</option>
-                          <option value="wishlist">Want to go</option>
-                          <option value="home">Home</option>
-                        </select>
-                      ) : (
+                      <span className="relative inline-flex items-center">
                         <span
-                          className={`text-xs px-2 py-0.5 rounded font-medium ${colors.bg} ${colors.text}`}
-                        >
-                          {label}
-                        </span>
-                      )}
+                          aria-hidden="true"
+                          className={`absolute left-2.5 w-2.5 h-2.5 rounded-full pointer-events-none ${colors.dot}`}
+                        />
+                        {onUpdateVisitType ? (
+                          <select
+                            value={visitType}
+                            onChange={(e) =>
+                              onUpdateVisitType(
+                                visit,
+                                e.target.value as VisitType
+                              )
+                            }
+                            aria-label={`Visit type for ${visit.country.name}`}
+                            className={`select-field min-h-11 text-base sm:text-sm pl-7 rounded-lg font-medium text-ink ${colors.tint} border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand-500`}
+                          >
+                            {VISIT_TYPES.map((type) => (
+                              <option key={type} value={type}>
+                                {VISIT_TYPE_LABELS[type]}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className={`text-xs pl-7 pr-2 py-1 rounded font-medium text-ink ${colors.tint}`}
+                          >
+                            {VISIT_TYPE_LABELS[visitType]}
+                          </span>
+                        )}
+                      </span>
 
                       {/* Source badge. Blue, matching flight routes on the map:
                           it means "we learned this from a flight". */}
@@ -142,7 +145,9 @@ function CountryList({
                       {/* Date */}
                       {visit.visitedAt && (
                         <span className="text-xs text-ink-muted">
-                          {new Date(visit.visitedAt).toLocaleDateString()}
+                          {new Date(visit.visitedAt).toLocaleDateString(undefined, {
+                            timeZone: 'UTC',
+                          })}
                         </span>
                       )}
                     </div>

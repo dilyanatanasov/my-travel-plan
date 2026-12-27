@@ -3,6 +3,7 @@ import { DataSource, Repository } from 'typeorm';
 import { AuthService } from './auth.service';
 import { User } from '../users/entities/user.entity';
 import { UserIdentity } from './entities/user-identity.entity';
+import { PushSubscription } from '../push/push-subscription.entity';
 import { GoogleProfile, safeNext } from './google-auth.service';
 
 /**
@@ -28,6 +29,7 @@ interface Fake {
     create: jest.Mock;
     save: jest.Mock;
     update: jest.Mock;
+    delete: jest.Mock;
   };
 }
 
@@ -70,6 +72,7 @@ function fakeDb(users: Partial<User>[], identities: Partial<UserIdentity>[] = []
       const user = users.find((u) => u.id === where.id);
       if (user) Object.assign(user, patch);
     }),
+    delete: jest.fn(async () => undefined),
   };
   // findOne with relations: attach identities for the final reload.
   const originalFindOne = manager.findOne;
@@ -93,6 +96,7 @@ function serviceWith(db: Fake): AuthService {
     jwt as never,
     {} as unknown as Repository<User>,
     dataSource as unknown as DataSource,
+    {} as never,
     {} as never,
     {} as never,
   );
@@ -120,14 +124,30 @@ describe('AuthService.signInWithGoogle', () => {
     expect(db.identities).toHaveLength(1);
   });
 
-  it('links to an existing password account with the same email and verifies it', async () => {
+  it('keeps the password when the existing account had proven its email', async () => {
     const db = fakeDb([
-      { id: 2, email: 'ana@example.com', passwordHash: 'hash', isGuest: false, emailVerified: false },
+      { id: 2, email: 'ana@example.com', passwordHash: 'hash', isGuest: false, emailVerified: true, tokenVersion: 4 },
+    ]);
+    const result = await serviceWith(db).signInWithGoogle(profile());
+    expect(result.outcome).toBe('login');
+    expect(result.user.hasPassword).toBe(true);
+    expect(db.users[0].tokenVersion).toBe(4);
+    expect(db.manager.delete).not.toHaveBeenCalled();
+  });
+
+  // Anyone can register an address they do not own. Whoever did must not
+  // keep a way in once the real owner arrives through Google.
+  it('drops an unproven password, its sessions and its push devices when linking', async () => {
+    const db = fakeDb([
+      { id: 2, email: 'ana@example.com', passwordHash: 'hash', isGuest: false, emailVerified: false, tokenVersion: 0 },
     ]);
     const result = await serviceWith(db).signInWithGoogle(profile());
     expect(result.outcome).toBe('login');
     expect(result.user.id).toBe(2);
-    expect(result.user.hasPassword).toBe(true);
+    expect(result.user.hasPassword).toBe(false);
+    expect(db.users[0].passwordHash).toBeNull();
+    expect(db.users[0].tokenVersion).toBe(1);
+    expect(db.manager.delete).toHaveBeenCalledWith(PushSubscription, { userId: 2 });
     expect(result.user.providers).toEqual(['google']);
     expect(db.users[0].emailVerified).toBe(true);
     expect(db.identities[0]).toMatchObject({ userId: 2, providerSubject: 'g-123' });

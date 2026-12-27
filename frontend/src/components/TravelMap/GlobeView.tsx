@@ -23,19 +23,20 @@ import type { Airport, Country, FlightJourney } from '../../types';
 import { track } from '../../lib/analytics';
 import { useMapColors } from '../../theme/mapColors';
 import { useTheme } from '../../features/theme/ThemeContext';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { getStrokeWidth, type AggregatedRoute } from '../FlightMap/routeUtils';
 import AirportMarkers from '../FlightMap/AirportMarkers';
 import ArrivalChip from '../FlightMap/ArrivalChip';
 import type { FlightFilters } from '../FlightMap/filterTypes';
 import CountriesLayer from './CountriesLayer';
-import MapSearch, { type SearchTarget } from './MapSearch';
+import type { SearchTarget } from './MapSearch';
 import { useSearchLanding } from './useSearchLanding';
 import CountryTooltip from './CountryTooltip';
 import GlobeJourney from './GlobeJourney';
 import PostcardMarker from './PostcardMarker';
 import type { ReplayPostcard } from './useReplayOrchestration';
-import MapControlPanel, { type TravelMapSettings } from './MapControlPanel';
+import type { TravelMapSettings } from './MapControlPanel';
+import MapTopControls from './MapTopControls';
 import MapLegend from './MapLegend';
 import MapZoomControls from './MapZoomControls';
 import ReplayControl from './ReplayControl';
@@ -282,7 +283,7 @@ interface GlobeViewProps {
   ) => void;
   replay: ReplayState;
   /*
-    Country editing on the sphere (D8, 2026-08-14): the same tap-cycle and
+    Country editing on the sphere (D8, 2026-08-14): the same tap and
     long-press handlers the flat map gets from useCountryInteraction. The
     globe guards them against its own rotate gesture before passing them on.
   */
@@ -298,7 +299,10 @@ interface GlobeViewProps {
   */
   selectedJourney?: FlightJourney | null;
   onSelectRoute?: (route: AggregatedRoute) => void;
-  onClearJourney?: () => void;
+  /** Any press on the globe or its controls, before anything handles it. */
+  onPressStart?: (event: React.PointerEvent) => void;
+  /** A clean tap, after whatever was under it; closes what is open. */
+  onMapClick?: (event: React.MouseEvent) => void;
   journeyCard?: ReactNode;
   /** Marker tap opens the stop card; guarded here against rotations. */
   onSelectStop?: (stops: Airport[]) => void;
@@ -363,7 +367,8 @@ function GlobeView({
   detailCard,
   selectedJourney = null,
   onSelectRoute,
-  onClearJourney,
+  onPressStart,
+  onMapClick,
   journeyCard,
   onSelectStop,
   postcard = null,
@@ -378,6 +383,7 @@ function GlobeView({
   const { map: colors } = useMapColors();
   const { resolved: theme } = useTheme();
   const canHover = useMediaQuery('(pointer: fine)');
+  const isDesktop = useIsDesktop();
 
   /*
     The container element, both forwarded to TravelMap's viewport measurement
@@ -1053,7 +1059,7 @@ function GlobeView({
   }, [homeCenter, setCamera, cancelInertia]);
 
   /*
-    The flat map's tap-cycle and long-press, guarded against the globe's own
+    The flat map's tap and long-press, guarded against the globe's own
     gestures (D8, 2026-08-14). Click fires after the gesture ended, so it
     checks the flag the gesture left behind; the long-press timer fires
     mid-gesture, so it reads the live drag state instead.
@@ -1093,15 +1099,10 @@ function GlobeView({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onMouseMove={handleMouseMove}
+      onPointerDownCapture={onPressStart}
       onClick={(event) => {
-        // A clean tap on the map (not a control, not a route - routes
-        // stop propagation) releases the selected journey, flat parity.
-        if (!onClearJourney || lastGestureMovedRef.current) return;
-        const target = event.target as Element;
-        if (target.closest('button, [role="switch"], input, select, a'))
-          return;
-        if (!target.closest('svg')) return;
-        onClearJourney();
+        // The end of a rotation is not a tap.
+        if (!lastGestureMovedRef.current) onMapClick?.(event);
       }}
     >
       <ComposableMap
@@ -1287,34 +1288,24 @@ function GlobeView({
         </div>
       )}
 
-      {/*
-        Same berth and order as the flat map's control column: search on
-        top, filters beneath. Both are withheld during replay, which owns
-        the camera outright.
-      */}
+      {/* The same controls as the flat map. Withheld during replay, which
+          owns the camera outright. */}
       {!replay.isActive && (
-        <div className="absolute top-3 left-3 right-3 md:right-auto md:w-[30rem] z-30 flex flex-col gap-2">
-          <MapSearch
-            countries={countries}
-            countryCentroids={countryCentroids}
-            onGo={handleSearchGo}
-          />
-          <MapControlPanel
-            settings={settings}
-            onSettingsChange={onSettingsChange}
-            filters={filters}
-            onFiltersChange={onFiltersChange}
-            airports={filterAirports}
-            years={filterYears}
-            isOpen={isControlPanelOpen}
-            onOpenChange={onControlPanelOpenChange}
-
-          />
-        </div>
+        <MapTopControls
+          countries={countries}
+          countryCentroids={countryCentroids}
+          onGo={handleSearchGo}
+          settings={settings}
+          onSettingsChange={onSettingsChange}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          airports={filterAirports}
+          years={filterYears}
+          isOpen={isControlPanelOpen}
+          onOpenChange={onControlPanelOpenChange}
+        />
       )}
-
-      {/* Hidden during replay (density budget): the map is the show. */}
-      {!replay.isActive && (
+      {!replay.isActive && isDesktop && (
         <MapLegend showFlights={settings.showFlights} stats={stats} />
       )}
 
@@ -1337,7 +1328,10 @@ function GlobeView({
       )}
 
       <MapZoomControls
-        yieldOnMobile={Boolean(detailCard) && !replay.isActive}
+        yieldOnMobile={
+          Boolean(detailCard || journeyCard || isControlPanelOpen) &&
+          !replay.isActive
+        }
         extraTool={!replay.isActive ? <ReplayControl replay={replay} compact /> : null}
         bottomTool={
           /* Back to flat, mirrored from the flat map's globe button. */

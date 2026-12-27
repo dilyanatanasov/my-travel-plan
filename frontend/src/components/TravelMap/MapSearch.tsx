@@ -4,6 +4,7 @@ import { useSearchAirportsQuery } from '../../features/flights/flightsApi';
 import { useSearchCitiesQuery } from '../../features/cities/citiesApi';
 import { matchesGeoName } from '../../lib/geoNames';
 import { fallbackCentroids } from './isoCodes';
+import { useIsDesktop } from '../../hooks/useMediaQuery';
 import CountryFlag from '../ui/CountryFlag';
 
 export interface SearchTarget {
@@ -80,6 +81,7 @@ export function matchTier(
  * coordinates and are searchable immediately.
  */
 function MapSearch({ countries, countryCentroids, onGo }: MapSearchProps) {
+  const isDesktop = useIsDesktop();
   const [query, setQuery] = useState('');
   /*
     Debounced separately from the input, so typing does not fire a request per
@@ -300,13 +302,15 @@ function MapSearch({ countries, countryCentroids, onGo }: MapSearchProps) {
           }}
           onFocus={() => setIsOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Find a country, city or airport"
+          placeholder={
+            isDesktop ? 'Find a country, city or airport' : 'Find a place'
+          }
           aria-label="Find a country, city or airport"
           role="combobox"
           aria-expanded={isOpen && hits.length > 0}
           aria-controls="map-search-results"
           /* text-base stops iOS zooming the page when the field takes focus. */
-          className="flex-1 min-w-0 min-h-11 bg-transparent text-base sm:text-sm focus:outline-none"
+          className="flex-1 min-w-0 min-h-11 bg-transparent text-base sm:text-sm text-ellipsis placeholder:text-ink-subtle focus:outline-none"
         />
       </div>
 
@@ -339,7 +343,7 @@ function MapSearch({ countries, countryCentroids, onGo }: MapSearchProps) {
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => go(hit)}
                 className={`w-full text-left px-3 py-2 flex items-baseline gap-2 ${
-                  index === activeIndex ? 'bg-current/10' : ''
+                  index === activeIndex ? 'bg-ink/10' : ''
                 }`}
               >
                 <CountryFlag iso2={hit.iso2} className="self-center" />

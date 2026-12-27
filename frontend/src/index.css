@@ -42,6 +42,24 @@ body {
   them from the path's start to its end, i.e. departure to arrival, which is
   what conveys direction.
 */
+/* Floating cards and messages rise from where they are sent back to. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.rise-in {
+  animation: rise-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-in {
+    animation: none;
+  }
+}
+
 @keyframes route-flow {
   to {
     stroke-dashoffset: -32;

@@ -14,6 +14,8 @@ import { FlightJourney } from '../flights/entities/flight-journey.entity';
 import { Visit } from '../visits/entities/visit.entity';
 import { UsersService } from '../users/users.service';
 import { MailService } from '../mail/mail.service';
+import { LegPhotosService } from '../flights/leg-photos.service';
+import { PushSubscription } from '../push/push-subscription.entity';
 import { AuthTokensService } from './auth-tokens.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -62,6 +64,7 @@ export class AuthService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly mailService: MailService,
     private readonly authTokensService: AuthTokensService,
+    private readonly legPhotosService: LegPhotosService,
   ) {}
 
   private toPublicUser(user: User): PublicUser {
@@ -79,7 +82,11 @@ export class AuthService {
 
   private issueToken(user: User): string {
     // email is null for guests; the subject id is what identifies the row.
-    const payload: JwtPayload = { sub: user.id, email: user.email ?? undefined };
+    const payload: JwtPayload = {
+      sub: user.id,
+      email: user.email ?? undefined,
+      tv: user.tokenVersion ?? 0,
+    };
     return this.jwtService.sign(payload);
   }
 
@@ -263,12 +270,26 @@ export class AuthService {
     if (userId === null) {
       throw new BadRequestException('This link is invalid or has expired');
     }
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (user && !user.emailVerified) {
+      // Whoever signed up never proved this address, so devices they
+      // subscribed must not keep receiving the owner's notifications.
+      await this.dataSource
+        .getRepository(PushSubscription)
+        .delete({ userId });
+    }
     const passwordHash = await hash(password);
     // Arriving here proves control of the email — that is exactly what
     // verification asks, so an unverified account gets verified for free.
     await this.userRepository.update(
       { id: userId },
-      { passwordHash, emailVerified: true },
+      {
+        passwordHash,
+        emailVerified: true,
+        // A reset is what someone does when they fear another person is in:
+        // every session issued before it ends here.
+        tokenVersion: () => '"token_version" + 1',
+      },
     );
   }
 
@@ -333,7 +354,9 @@ export class AuthService {
    * Resolution order, all inside one transaction:
    *   1. an identity already linked to this Google subject -> that account;
    *   2. an account whose email matches Google's verified email -> link the
-   *      identity to it (and the email is now proven, so verify it);
+   *      identity to it. If that account had never proven its email, its
+   *      password was set by someone unknown, so the password, sessions and
+   *      push subscriptions are all dropped before the owner is let in;
    *   3. the guest session making the request -> upgrade that row in place,
    *      exactly as password registration does, so nothing is orphaned;
    *   4. otherwise a brand new account with no password.
@@ -390,7 +413,16 @@ export class AuthService {
       if (existing) {
         await link(existing);
         if (!existing.emailVerified) {
-          await manager.update(User, { id: existing.id }, { emailVerified: true });
+          await manager.update(
+            User,
+            { id: existing.id },
+            {
+              emailVerified: true,
+              passwordHash: null,
+              tokenVersion: (existing.tokenVersion ?? 0) + 1,
+            },
+          );
+          await manager.delete(PushSubscription, { userId: existing.id });
         }
         return finish(existing.id, 'login');
       }
@@ -447,15 +479,14 @@ export class AuthService {
    * required — a stolen session must not be able to lock the owner out.
    * Guests have no password to change; they set one by registering.
    *
-   * Honest limitation: existing JWT cookies stay valid until they expire
-   * (7 days) — there is no token versioning yet. Worth adding if sessions
-   * ever feel long-lived enough to matter.
+   * Ends every other session. Returns a fresh token so the device making
+   * the change stays signed in.
    */
   async changePassword(
     userId: number,
     currentPassword: string,
     newPassword: string,
-  ): Promise<void> {
+  ): Promise<string> {
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user || !user.passwordHash) {
       throw new UnauthorizedException();
@@ -467,7 +498,9 @@ export class AuthService {
       throw new UnauthorizedException('Wrong password');
     }
     user.passwordHash = await hash(newPassword);
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await this.userRepository.save(user);
+    return this.issueToken(user);
   }
 
   /**
@@ -500,7 +533,10 @@ export class AuthService {
     await this.dataSource.query('DELETE FROM saved_duels WHERE user_id = $1', [
       userId,
     ]);
+    // Read before the delete: the cascade takes the rows that name the files.
+    const photoFiles = await this.legPhotosService.filenamesOf(userId);
     await this.userRepository.delete(userId);
+    this.legPhotosService.removeFiles(photoFiles);
     // The id only — never the email — so the log itself stays clean of
     // personal data about someone who just asked to be forgotten.
     this.logger.log(`Account ${userId} deleted at the user's request`);

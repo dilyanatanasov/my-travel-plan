@@ -142,7 +142,7 @@ function DuelSection({ myToken }: { myToken: string }) {
                 type="button"
                 onClick={() => void removeDuel(duel.token)}
                 aria-label={`Remove duel with ${duel.displayName}`}
-                className="flex-shrink-0 p-1.5 text-ink-subtle hover:text-red-500 rounded"
+                className="flex-shrink-0 p-1.5 text-ink-subtle hover:text-danger rounded"
               >
                 ✕
               </button>

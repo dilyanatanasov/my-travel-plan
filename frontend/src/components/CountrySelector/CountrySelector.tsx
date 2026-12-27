@@ -1,14 +1,15 @@
 import { useState, useMemo } from 'react';
 import { Country } from '../../types';
 import { matchesGeoName } from '../../lib/geoNames';
+import { focusCountryRow } from '../CountryList/countryRow';
 
 interface CountrySelectorProps {
   countries: Country[];
   visitedCountryIds: Set<number>;
-  onToggleCountry: (countryId: number, countryName: string) => void;
+  onAddCountry: (country: Country) => void;
 }
 
-function CountrySelector({ countries, visitedCountryIds, onToggleCountry }: CountrySelectorProps) {
+function CountrySelector({ countries, visitedCountryIds, onAddCountry }: CountrySelectorProps) {
   const [search, setSearch] = useState('');
   const [isOpen, setIsOpen] = useState(false);
 
@@ -23,7 +24,10 @@ function CountrySelector({ countries, visitedCountryIds, onToggleCountry }: Coun
   }, [countries, search]);
 
   const handleSelect = (country: Country) => {
-    onToggleCountry(country.id, country.name);
+    // Adding only. One already there is shown in the list, where it can be
+    // changed or removed on purpose.
+    if (visitedCountryIds.has(country.id)) focusCountryRow(country.id);
+    else onAddCountry(country);
     setSearch('');
     setIsOpen(false);
   };
@@ -39,7 +43,7 @@ function CountrySelector({ countries, visitedCountryIds, onToggleCountry }: Coun
             setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}
-          placeholder="Search country to add/remove..."
+          placeholder="Search for a country to add"
           className="flex-1 min-h-11 px-3 text-base sm:text-sm border border-line rounded-lg bg-surface text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
         />
       </div>
@@ -55,7 +59,7 @@ function CountrySelector({ countries, visitedCountryIds, onToggleCountry }: Coun
                 <button
                   key={country.id}
                   onClick={() => handleSelect(country)}
-                  className="w-full px-4 py-2 text-left hover:bg-surface-sunken flex items-center justify-between"
+                  className="w-full min-h-11 px-4 py-2 text-left hover:bg-surface-sunken flex items-center justify-between"
                 >
                   <span className="text-ink">{country.name}</span>
                   <span
@@ -65,7 +69,7 @@ function CountrySelector({ countries, visitedCountryIds, onToggleCountry }: Coun
                         : 'bg-surface-sunken text-ink-muted'
                     }`}
                   >
-                    {isVisited ? 'Visited - click to remove' : 'Click to add'}
+                    {isVisited ? 'On your list' : 'Add'}
                   </span>
                 </button>
               );

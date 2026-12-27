@@ -1,5 +1,10 @@
 import { apiSlice } from '../../store/api/apiSlice';
+import { hasLaterVisitWrites } from './visitWriteQueue';
 import type { Country, Visit, CreateVisitDto, UpdateVisitDto } from '../../types';
+
+/** Re-read the list after the last of a run of edits, not after each. */
+const visitTagsWhenSettled = () =>
+  hasLaterVisitWrites() ? [] : (['Visit'] as const);
 
 export const visitsApi = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
@@ -24,7 +29,7 @@ export const visitsApi = apiSlice.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: ['Visit'],
+      invalidatesTags: visitTagsWhenSettled,
     }),
 
     updateVisit: builder.mutation<Visit, { id: number; data: UpdateVisitDto }>({
@@ -33,7 +38,7 @@ export const visitsApi = apiSlice.injectEndpoints({
         method: 'PATCH',
         body: data,
       }),
-      invalidatesTags: ['Visit'],
+      invalidatesTags: visitTagsWhenSettled,
     }),
 
     setHomeCountry: builder.mutation<Visit, number>({
@@ -94,7 +99,7 @@ export const visitsApi = apiSlice.injectEndpoints({
         url: `/visits/${id}`,
         method: 'DELETE',
       }),
-      invalidatesTags: ['Visit'],
+      invalidatesTags: visitTagsWhenSettled,
     }),
   }),
 });

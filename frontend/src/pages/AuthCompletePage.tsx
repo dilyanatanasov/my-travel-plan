@@ -28,7 +28,11 @@ function AuthCompletePage() {
 
     // Same-origin paths only, mirroring the server's safeNext.
     const next = params.get('next') ?? '/';
-    const safe = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+    // Same rule as safeNext on the server: only a path on this origin.
+    const safe =
+      next.startsWith('/') && !next.startsWith('//') && !next.includes('\\')
+        ? next
+        : '/';
     navigate(safe, { replace: true });
     // Runs once: the params are fixed for the life of this landing.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,5 +1,5 @@
 /*
-  Builds the vendored world atlas (public/geo/countries-{50m,110m}.json)
+  Builds the vendored world atlas (src/assets/geo/countries-{50m,110m}.json)
   from Natural Earth, with the United Kingdom drawn as its four countries.
 
   Why not world-atlas@2 any more (2026-10-03): world-atlas is built from
@@ -39,7 +39,7 @@ const MIN_WEIGHT = 1e-7;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(here, '..');
-const geoDir = join(frontendRoot, 'public', 'geo');
+const geoDir = join(frontendRoot, 'src', 'assets', 'geo');
 const backendDataFile = join(frontendRoot, '..', 'backend', 'src', 'geo', 'uk-map-units.data.ts');
 const cacheDir = join(tmpdir(), `natural-earth-${NE_COMMIT.slice(0, 8)}`);
 

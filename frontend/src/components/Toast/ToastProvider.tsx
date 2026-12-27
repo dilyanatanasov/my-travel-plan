@@ -45,6 +45,27 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 const DEFAULT_DURATION = 4000;
 const ACTION_DURATION = 8000;
 
+/** A shape as well as a colour, so the tone survives without either alone. */
+function ToneIcon({ tone }: { tone: 'success' | 'error' }) {
+  return (
+    <svg
+      className={`w-5 h-5 flex-shrink-0 ${
+        tone === 'error' ? 'text-danger' : 'text-map-transit'
+      }`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d={tone === 'error' ? 'M12 7.5v5M12 16h.01' : 'm8 12.5 2.7 2.7L16 9.5'} />
+    </svg>
+  );
+}
+
 /**
  * Minimal toast system.
  *
@@ -104,20 +125,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         // in the DOM before the toast appears for that to work reliably.
         aria-live="polite"
         aria-atomic="false"
-        className="fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 pointer-events-none sm:items-end sm:pr-6"
+        // Above the phone's tab bar, which publishes its height; elsewhere
+        // just clear of the screen's own edge.
+        style={{
+          bottom: 'var(--tab-bar-height, env(safe-area-inset-bottom, 0px))',
+        }}
+        className="fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-3 pb-2 sm:pb-4 pointer-events-none sm:items-end sm:pr-6"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`pointer-events-auto w-full sm:w-auto sm:min-w-[20rem] max-w-md flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg text-sm text-white ${
-              toast.tone === 'error'
-                ? 'bg-red-600'
-                : toast.tone === 'success'
-                  ? 'bg-brand-700'
-                  : 'bg-slate-800'
-            }`}
+            className="rise-in pointer-events-auto w-full sm:w-auto sm:min-w-[20rem] max-w-md min-h-14 flex items-center gap-2 rounded-xl border border-line-strong bg-surface text-ink pl-4 pr-1 shadow-lg text-sm"
           >
-            <span className="flex-1">{toast.message}</span>
+            {toast.tone !== 'neutral' && <ToneIcon tone={toast.tone} />}
+            <span className="flex-1 py-2">{toast.message}</span>
             {toast.action && (
               <button
                 type="button"
@@ -125,7 +146,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   dismiss(toast.id);
                   await toast.action?.onAction();
                 }}
-                className="flex-shrink-0 min-h-9 px-3 rounded-lg font-semibold underline underline-offset-2 hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/70"
+                className="flex-shrink-0 min-h-11 px-3 rounded-lg font-semibold text-brand-text hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 {toast.action.label}
               </button>
@@ -134,7 +155,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss"
-              className="flex-shrink-0 p-1 rounded hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/70"
+              className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-lg text-ink-muted hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <svg
                 className="w-4 h-4"

@@ -31,14 +31,14 @@ function RouteTooltip({ route, position }: RouteTooltipProps) {
         top: position.y - 10,
       }}
     >
-      <div className="bg-gray-900 text-white px-3 py-2 rounded-lg shadow-lg text-sm">
+      <div className="bg-ink text-canvas px-3 py-2 rounded-lg shadow-lg text-sm">
         {/* Route */}
         <div className="font-semibold text-map-route">
           {departure.iataCode} → {arrival.iataCode}
         </div>
 
         {/* Cities */}
-        <div className="text-gray-300 text-xs mt-0.5">
+        <div className="opacity-75 text-xs mt-0.5">
           {departure.city || departure.name} → {arrival.city || arrival.name}
         </div>
 

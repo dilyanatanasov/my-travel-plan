@@ -15,10 +15,16 @@ export default defineConfig({
      * under 4KB, which swept ~350 small flags from flag-icons into the main
      * CSS file and roughly quadrupled it — every visitor would download every
      * flag up front. Kept as separate files, the browser fetches only the
-     * flags actually shown. `undefined` keeps the default for everything else.
+     * flags actually shown.
+     *
+     * Nor fonts: inlined, every script's glyphs would load for everyone, and
+     * the Content-Security-Policy refuses data: fonts. `undefined` keeps the
+     * default for everything else.
      */
     assetsInlineLimit: (filePath) =>
-      filePath.includes('flag-icons') ? false : undefined,
+      filePath.includes('flag-icons') || filePath.endsWith('.woff2')
+        ? false
+        : undefined,
   },
   server: {
     host: '0.0.0.0',

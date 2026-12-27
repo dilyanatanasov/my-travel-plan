@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { SECTIONS, type SectionId } from './sections';
 
 interface MobileTabBarProps {
@@ -15,8 +16,30 @@ interface MobileTabBarProps {
  * the bottom two tabs looked cut off while the middle ones did not.
  */
 function MobileTabBar({ activeSection, onSelect }: MobileTabBarProps) {
+  const barRef = useRef<HTMLElement>(null);
+
+  /*
+    Tell the rest of the page how much of the bottom edge is taken, so
+    messages can sit above the tabs rather than on them. Measured, because
+    the safe area differs per phone and the bar is absent on desktop.
+  */
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty('--tab-bar-height', `${bar.offsetHeight}px`),
+    );
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--tab-bar-height');
+    };
+  }, []);
+
   return (
     <nav
+      ref={barRef}
       aria-label="Sections"
       className="lg:hidden flex-shrink-0 border-t border-line bg-surface z-40"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
@@ -50,7 +73,7 @@ function MobileTabBar({ activeSection, onSelect }: MobileTabBarProps) {
                 {section.icon}
                 {/* Truncate rather than wrap: a second line would make this
                     tab taller than its neighbours and break the row. */}
-                <span className="text-[10px] font-medium leading-none w-full text-center truncate">
+                <span className="text-[11px] font-medium leading-4 w-full text-center truncate">
                   {section.label}
                 </span>
               </span>

@@ -6,6 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { createReadStream, existsSync, unlinkSync, mkdirSync } from 'fs';
+import { readdir, stat } from 'fs/promises';
 import { join } from 'path';
 import type { ReadStream } from 'fs';
 import { LegPhoto } from './entities/leg-photo.entity';
@@ -14,6 +15,9 @@ import { ImageProcessingService } from '../../common/services/image-processing.s
 
 /** Compressed photos live here, on the uploads volume in production. */
 export const LEG_PHOTOS_DIR = join(process.cwd(), 'uploads', 'leg-photos');
+
+/** Younger files may belong to an upload that has not saved its row yet. */
+const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
 
 /**
  * Trip photos: one per stop, private to their owner.
@@ -65,7 +69,14 @@ export class LegPhotosService {
     file: Express.Multer.File,
   ): Promise<{ legId: number }> {
     if (!file) throw new BadRequestException('No photo provided');
-    await this.requireOwnedLeg(userId, legId);
+    try {
+      await this.requireOwnedLeg(userId, legId);
+    } catch (error) {
+      // Multer has already written the file; a refused upload must not
+      // leave 10MB behind each time.
+      this.deletePath(file.path);
+      throw error;
+    }
 
     const run = this.processingChain.then(() =>
       this.imageProcessing.processUpload(file, {
@@ -125,14 +136,56 @@ export class LegPhotosService {
     return rows.map((row) => row.legId);
   }
 
+  /** Every file this account owns; read it before deleting the account. */
+  async filenamesOf(userId: number): Promise<string[]> {
+    const rows = await this.photoRepository.find({
+      where: { userId },
+      select: ['id', 'filename'],
+    });
+    return rows.map((row) => row.filename);
+  }
+
+  removeFiles(filenames: string[]): void {
+    filenames.forEach((filename) => this.removeFile(filename));
+  }
+
+  /** Delete files no row points at. Returns how many went. */
+  async removeOrphanedFiles(dir: string = LEG_PHOTOS_DIR): Promise<number> {
+    // Files first, rows second: a photo saved in between then has its row
+    // seen, never its file mistaken for an orphan.
+    const files = await readdir(dir);
+    const rows = await this.photoRepository.find({ select: ['id', 'filename'] });
+    // No rows at all looks more like an unrestored database than a world
+    // without photos. Wiping the volume on that guess is not recoverable.
+    if (rows.length === 0) return 0;
+
+    const known = new Set(rows.map((row) => row.filename));
+    let removed = 0;
+    for (const name of files) {
+      if (known.has(name)) continue;
+      const path = join(dir, name);
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile() || Date.now() - info.mtimeMs < ORPHAN_MIN_AGE_MS) {
+        continue;
+      }
+      if (this.deletePath(path)) removed += 1;
+    }
+    return removed;
+  }
+
   private removeFile(filename: string): void {
-    const path = join(LEG_PHOTOS_DIR, filename);
+    this.deletePath(join(LEG_PHOTOS_DIR, filename));
+  }
+
+  private deletePath(path: string): boolean {
     if (existsSync(path)) {
       try {
         unlinkSync(path);
+        return true;
       } catch {
-        /* an orphaned file is a cleanup-cron problem, not a request error */
+        /* the daily sweep retries it; not a request error */
       }
     }
+    return false;
   }
 }

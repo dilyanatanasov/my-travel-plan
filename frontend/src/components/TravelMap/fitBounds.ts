@@ -107,3 +107,26 @@ export function fitToPoints(
 
   return { center: [lonCenter, latCenter], zoom };
 }
+
+/**
+ * Keep an opening view from pushing the world off to one side.
+ *
+ * At zoom 1 the whole world is the view, so any other centre only trades
+ * land for blank ocean: places spread over the globe used to open the map
+ * half off a phone's screen. The room to move grows as the zoom does.
+ */
+export function keepWorldInView(
+  { center, zoom }: { center: LonLat; zoom: number },
+  worldCenter: LonLat,
+): { center: LonLat; zoom: number } {
+  const room = Math.max(0, 1 - 1 / zoom);
+  const near = (value: number, middle: number, reach: number) =>
+    Math.min(Math.max(value, middle - reach * room), middle + reach * room);
+  return {
+    center: [
+      near(center[0], worldCenter[0], 180),
+      near(center[1], worldCenter[1], 90),
+    ],
+    zoom,
+  };
+}

@@ -11,6 +11,8 @@ export const ACCESS_TOKEN_COOKIE = 'access_token';
 export interface JwtPayload {
   sub: number;
   email?: string;
+  /** users.token_version at issue time; absent on tokens from before it. */
+  tv?: number;
 }
 
 /** Read the JWT from our httpOnly cookie rather than the Authorization header. */
@@ -39,7 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     // Confirm the user still exists — a deleted account must not keep working
     // just because its token has not expired yet.
     const user = await this.usersService.findById(payload.sub);
-    if (!user) {
+    if (!user || (payload.tv ?? 0) !== user.tokenVersion) {
       throw new UnauthorizedException();
     }
     return { id: user.id, email: user.email };

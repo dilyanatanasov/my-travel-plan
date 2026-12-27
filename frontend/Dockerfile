@@ -22,6 +22,9 @@ ENV VITE_APP_VERSION=$VITE_APP_VERSION
 
 RUN npm run build
 RUN printf '{"version":"%s"}' "$VITE_APP_VERSION" > dist/version.json
+# Compressed once here, at the highest level, for nginx's gzip_static.
+RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' \) \
+    -size +1024c -exec gzip -9 -k {} +
 
 # Production stage
 # Pinned, not floating: the HTTP/2 RCEs (CVE-2026-123633, CVE-2026-123007) are
@@ -36,6 +39,7 @@ COPY nginx.conf.template      /etc/nginx/available/nginx.conf.template
 COPY nginx.http.conf.template /etc/nginx/available/nginx.http.conf.template
 COPY nginx.alt.conf.template  /etc/nginx/available/nginx.alt.conf.template
 COPY security-headers.conf    /etc/nginx/snippets/security-headers.conf
+COPY security-headers-https.conf /etc/nginx/snippets/security-headers-https.conf
 COPY docker-entrypoint.d/10-select-nginx-template.sh /docker-entrypoint.d/10-select-nginx-template.sh
 RUN chmod +x /docker-entrypoint.d/10-select-nginx-template.sh
 

@@ -1,13 +1,21 @@
-import { IsOptional, IsString, IsDateString, IsIn } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsDateString,
+  IsIn,
+  MaxLength,
+} from 'class-validator';
 
 export class UpdateVisitDto {
   @IsOptional()
   @IsDateString()
-  visitedAt?: string;
+  /** null clears the date. */
+  visitedAt?: string | null;
 
   @IsOptional()
   @IsString()
-  notes?: string;
+  @MaxLength(5000)
+  notes?: string | null;
 
   @IsOptional()
   @IsIn(['trip', 'transit', 'home', 'wishlist', 'lived'])

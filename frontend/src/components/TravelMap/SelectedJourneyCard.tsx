@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
 import type { FlightJourney } from '../../types';
 import { formatJourneyDate } from '../../utils/journeyDate';
 import { legEndpoints } from '../FlightMap/routeUtils';
+import MapCard, { MapCardClose } from './MapCard';
 
 interface SelectedJourneyCardProps {
   journey: FlightJourney;
@@ -21,14 +21,6 @@ function SelectedJourneyCard({
   onClose,
   onShare,
 }: SelectedJourneyCardProps) {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const legs = [...(journey.legs ?? [])].sort(
     (a, b) => a.legOrder - b.legOrder
   );
@@ -50,13 +42,12 @@ function SelectedJourneyCard({
   const date = formatJourneyDate(journey);
 
   return (
-    <div
+    <MapCard
+      label="Selected journey"
       role="status"
-      aria-live="polite"
-      // The card sits inside the map, whose container clears the selection on
-      // any unhandled click. Without this, reading the card would dismiss it.
-      onClick={(event) => event.stopPropagation()}
-      className="map-glass absolute z-20 left-3 right-3 sm:right-auto sm:max-w-sm bottom-20 lg:bottom-4 lg:left-auto lg:right-20 rounded-xl border shadow-xl px-3 py-2.5"
+      subject={journey.id}
+      onClose={onClose}
+      className="px-3 py-2.5"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -80,7 +71,7 @@ function SelectedJourneyCard({
             onClick={onShare}
             aria-label="Share this trip"
             title="Share this trip"
-            className="map-glass-hover flex-shrink-0 w-9 h-9 -mt-1 flex items-center justify-center rounded-lg map-glass-muted focus:outline-none focus:ring-2 focus:ring-brand-400"
+            className="map-glass-hover flex-shrink-0 w-11 h-11 ml-auto -mt-2 flex items-center justify-center rounded-lg map-glass-muted focus:outline-none focus:ring-2 focus:ring-brand-400"
           >
             <svg
               className="w-4 h-4"
@@ -98,29 +89,9 @@ function SelectedJourneyCard({
             </svg>
           </button>
         )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Clear selected journey"
-          className="map-glass-hover flex-shrink-0 w-9 h-9 -mr-1 -mt-1 flex items-center justify-center rounded-lg map-glass-muted focus:outline-none focus:ring-2 focus:ring-brand-400"
-        >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
+        <MapCardClose label="Clear selected journey" onClose={onClose} />
       </div>
-    </div>
+    </MapCard>
   );
 }
 

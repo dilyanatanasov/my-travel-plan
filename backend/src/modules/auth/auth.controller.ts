@@ -71,7 +71,7 @@ export class AuthController {
     };
   }
 
-  private setAuthCookie(res: Response, result: AuthResult) {
+  private setAuthCookie(res: Response, result: Pick<AuthResult, 'accessToken'>) {
     res.cookie(ACCESS_TOKEN_COOKIE, result.accessToken, this.cookieOptions());
   }
 
@@ -181,12 +181,15 @@ export class AuthController {
   async changePassword(
     @CurrentUser('id') userId: number,
     @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    await this.authService.changePassword(
+    const accessToken = await this.authService.changePassword(
       userId,
       dto.currentPassword,
       dto.newPassword,
     );
+    // Every older session just ended, this one included; re-seat it.
+    this.setAuthCookie(res, { accessToken });
     return { ok: true };
   }
 

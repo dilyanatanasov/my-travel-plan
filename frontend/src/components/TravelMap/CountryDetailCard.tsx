@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useState } from 'react';
 import type { Alpha2, FlightJourney, Visit, VisitType } from '../../types';
 import { journeyRouteLabel, legEndpoints } from '../FlightMap/routeUtils';
+import { VISIT_TYPES, VISIT_TYPE_LABELS } from '../../features/visits/visitTypes';
+import { useMapColors } from '../../theme/mapColors';
 import CountryFlag from '../ui/CountryFlag';
+import MapCard, { MapCardClose } from './MapCard';
 
 interface CountryDetailCardProps {
   countryName: string;
@@ -18,19 +21,14 @@ interface CountryDetailCardProps {
   journeys: FlightJourney[];
   onClose: () => void;
   onChangeType: (type: VisitType) => void;
+  /** YYYY-MM-DD, or null to clear it. */
+  onChangeDate: (date: string | null) => void;
   onRemove: () => void;
+  /** Takes back the last edit made here; absent when there is none. */
+  onUndo?: () => void;
   /** Fly the map to a journey, as the Overview cards do. */
   onShowJourney: (journeyId: number) => void;
 }
-
-const TYPE_LABELS: Record<VisitType, string> = {
-  trip: 'Visited',
-  // Picker-only, like home: a five-tap cycle would make clearing a chore.
-  lived: 'Lived',
-  transit: 'Transit',
-  wishlist: 'Want to go',
-  home: 'Home',
-};
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
@@ -40,7 +38,63 @@ function formatDate(value: string | null): string | null {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+    // Stored as plain dates, which parse as UTC midnight: read anywhere
+    // west of Greenwich they would show the day before.
+    timeZone: 'UTC',
   });
+}
+
+/** Sets or clears the date; saved as soon as a whole date is there. */
+function DateEditor({
+  value,
+  countryName,
+  onChange,
+  onDone,
+}: {
+  value: string | null;
+  countryName: string;
+  onChange: (date: string | null) => void;
+  onDone: () => void;
+}) {
+  const [draft, setDraft] = useState(value ?? '');
+  const buttonClass =
+    'map-glass-hover min-h-11 px-3 rounded-lg text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400';
+
+  return (
+    <div className="flex items-center gap-1 mt-2">
+      <input
+        type="date"
+        autoFocus
+        aria-label={`When you were in ${countryName}`}
+        value={draft}
+        min="1900-01-01"
+        max={new Date().toISOString().slice(0, 10)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          // A year being typed passes through 0002 and 0020 on its way.
+          if (event.target.validity.valid && event.target.value) {
+            onChange(event.target.value);
+          }
+        }}
+        className="map-glass-field flex-1 min-w-0 min-h-11 px-2 rounded-lg border text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+      />
+      {value && (
+        <button
+          type="button"
+          onClick={() => {
+            onChange(null);
+            onDone();
+          }}
+          className={buttonClass}
+        >
+          Clear
+        </button>
+      )}
+      <button type="button" onClick={onDone} className={buttonClass}>
+        Done
+      </button>
+    </div>
+  );
 }
 
 /** Route chain, e.g. SOF → AMS → KEF. */
@@ -49,15 +103,11 @@ function routeLabel(journey: FlightJourney): string {
 }
 
 /**
- * What you did in one country.
+ * What you did in one country, and every state it can be in.
  *
- * Tapping a visited country used to delete it. That made the map's only
- * interaction destructive, and a stray tap while panning could quietly remove
- * somewhere you had been. Now a tap opens this, and removal is a deliberate
- * button inside it - the map becomes something you read, not just something
- * you edit.
- *
- * Everything here is derived from data already held: no new endpoint.
+ * Opened by the tap that marks a country and by any tap after that, so a
+ * mistake is one tap from being right. Everything shown is derived from data
+ * already held: no endpoint of its own.
  */
 function CountryDetailCard({
   countryName,
@@ -66,9 +116,12 @@ function CountryDetailCard({
   journeys,
   onClose,
   onChangeType,
+  onChangeDate,
   onRemove,
+  onUndo,
   onShowJourney,
 }: CountryDetailCardProps) {
+  const { legend } = useMapColors();
   const { touchingJourneys, airports, firstSeen, lastSeen } = useMemo(() => {
     const touching = isoAlpha2
       ? journeys.filter((journey) =>
@@ -129,49 +182,29 @@ function CountryDetailCard({
   const currentType: VisitType | null = visit?.visitType ?? null;
 
   /*
-    Escape closes the card.
-
-    It is reachable from the keyboard - searching a visited country opens it —
-    and it was not dismissible from the keyboard, so the only way out was to
-    find the close button. Escape is what anyone tries first on a thing that
-    floats over the page.
-
-    Listener on document rather than the card, so it works whether or not
-    focus has moved inside.
+    "When?" is optional, so it is a small link until someone wants it, and
+    nothing is assumed: a country used to be stamped with the day it was
+    tapped, which filled people's history with trips they never took. Dates
+    that come from journeys are changed on the journey.
   */
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  /*
-    Move focus to the card when it opens.
-
-    Without this the card appears while focus is still on the search result
-    that opened it, so a screen reader says nothing and Tab continues from
-    behind the card. tabIndex={-1} makes it focusable without adding a tab
-    stop of its own.
-  */
-  const cardRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    cardRef.current?.focus();
-  }, [countryName]);
+  const [isDating, setIsDating] = useState(false);
+  const ownDate = visit?.visitedAt?.slice(0, 10) ?? null;
+  const takesDate =
+    visit !== null &&
+    currentType !== 'wishlist' &&
+    (ownDate !== null || firstSeen === null);
+  const dateText =
+    firstSeen &&
+    (lastSeen
+      ? `${formatDate(firstSeen)} – ${formatDate(lastSeen)}`
+      : formatDate(firstSeen));
 
   return (
-    <div
-      ref={cardRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-label={`${countryName} details`}
-      /* max-h-full, not a viewport formula: the wrapper in TravelMap is
-         bounded to the map area, so the card cannot outgrow it (the old
-         100dvh math ignored the header and slid under the top bar). On
-         phones it also stops at 60% of the screen - a country card
-         should peek over the map, not replace it (owner, 2026-08-18). */
-      className="map-glass rounded-2xl border shadow-xl p-4 w-full max-w-sm [max-height:min(100%,60dvh)] sm:[max-height:100%] overflow-y-auto overscroll-contain pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+    <MapCard
+      label={`${countryName} details`}
+      subject={countryName}
+      onClose={onClose}
+      className="p-3"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -179,53 +212,94 @@ function CountryDetailCard({
             <CountryFlag iso2={isoAlpha2} className="mr-2 align-baseline" />
             {countryName}
           </h3>
-          <p className="text-xs map-glass-muted mt-0.5">
-            {firstSeen
-              ? lastSeen
-                ? `${formatDate(firstSeen)} – ${formatDate(lastSeen)}`
-                : formatDate(firstSeen)
-              : visit
-                ? 'No date recorded'
-                : 'Not on your map yet - pick how you know it'}
-          </p>
+          {takesDate ? (
+            <button
+              type="button"
+              onClick={() => setIsDating((open) => !open)}
+              aria-expanded={isDating}
+              className="map-glass-hover min-h-11 px-2 -mx-2 -mt-1 -mb-2 rounded-lg text-sm font-medium text-brand-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              {dateText ?? 'When?'}
+            </button>
+          ) : (
+            (dateText || !visit) && (
+              <p className="text-xs map-glass-muted mt-0.5">
+                {dateText ?? 'Not on your map yet - pick how you know it'}
+              </p>
+            )
+          )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={`Close ${countryName}`}
-          className="map-glass-hover flex-shrink-0 w-9 h-9 -mr-1 -mt-1 flex items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <div className="flex flex-shrink-0">
+          {onUndo && (
+            <button
+              type="button"
+              onClick={onUndo}
+              className="map-glass-hover min-h-11 -mt-2 px-3 rounded-lg text-sm font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            >
+              Undo
+            </button>
+          )}
+          <MapCardClose label={`Close ${countryName}`} onClose={onClose} />
+        </div>
       </div>
 
-      {/* Visit type as a 2×2 grid: four states no longer fit one row —
-          "Want to go" wrapped and squeezed the others. */}
+      {takesDate && isDating && (
+        <DateEditor
+          value={ownDate}
+          countryName={countryName}
+          onChange={onChangeDate}
+          onDone={() => setIsDating(false)}
+        />
+      )}
+
+      {/* Two short rows, with Remove in the last cell: the card has to leave
+          the map in view for the next country to be tapped. */}
       <div
         role="radiogroup"
         aria-label={`How you visited ${countryName}`}
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-current/10 mt-3"
+        className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-ink/5 mt-2"
       >
-        {(Object.keys(TYPE_LABELS) as VisitType[]).map((type) => {
+        {VISIT_TYPES.map((type) => {
           const isActive = currentType === type;
+          const color = legend.find((entry) => entry.type === type)?.color;
           return (
             <button
               key={type}
               type="button"
               role="radio"
               aria-checked={isActive}
-              onClick={() => onChangeType(type)}
-              className={`flex-1 min-h-9 px-2 rounded-lg text-xs font-medium transition-colors
+              onClick={() => {
+                if (!isActive) onChangeType(type);
+              }}
+              // The state's own colour, so the picker doubles as the map key.
+              style={isActive ? { borderColor: color } : undefined}
+              className={`min-h-11 px-1 flex items-center justify-center gap-1.5 rounded-lg border-2 text-sm whitespace-nowrap transition-colors
                 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                isActive ? 'bg-brand-600 text-white' : 'map-glass-hover'
+                isActive
+                  ? 'bg-surface font-semibold shadow-sm'
+                  : 'border-transparent font-medium map-glass-hover'
               }`}
             >
-              {TYPE_LABELS[type]}
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                style={{ backgroundColor: color }}
+              />
+              {VISIT_TYPE_LABELS[type]}
             </button>
           );
         })}
+        {/* Nothing to remove until something was added. */}
+        {visit && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${countryName}`}
+            className="min-h-11 px-1 rounded-lg text-sm font-medium text-danger hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+          >
+            Remove
+          </button>
+        )}
       </div>
 
       {airports.length > 0 && (
@@ -237,7 +311,7 @@ function CountryDetailCard({
             {airports.map(([iata, city]) => (
               <span
                 key={iata}
-                className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-current/10 text-xs"
+                className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-ink/5 text-xs"
               >
                 <span className="font-mono font-bold">{iata}</span>
                 <span className="map-glass-muted truncate max-w-[7rem]">{city}</span>
@@ -279,18 +353,7 @@ function CountryDetailCard({
       {visit?.notes && (
         <p className="text-xs mt-3 leading-relaxed">{visit.notes}</p>
       )}
-
-      {/* Nothing to remove until something was added. */}
-      {visit && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="mt-3 w-full min-h-10 rounded-xl text-sm font-medium text-danger hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-        >
-          Remove {countryName}
-        </button>
-      )}
-    </div>
+    </MapCard>
   );
 }
 
