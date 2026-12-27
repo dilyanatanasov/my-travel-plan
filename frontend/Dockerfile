@@ -36,6 +36,7 @@ COPY nginx.conf.template      /etc/nginx/available/nginx.conf.template
 COPY nginx.http.conf.template /etc/nginx/available/nginx.http.conf.template
 COPY nginx.alt.conf.template  /etc/nginx/available/nginx.alt.conf.template
 COPY security-headers.conf    /etc/nginx/snippets/security-headers.conf
+COPY security-headers-https.conf /etc/nginx/snippets/security-headers-https.conf
 COPY docker-entrypoint.d/10-select-nginx-template.sh /docker-entrypoint.d/10-select-nginx-template.sh
 RUN chmod +x /docker-entrypoint.d/10-select-nginx-template.sh
 

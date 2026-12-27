@@ -13,6 +13,8 @@ import { User } from '../users/entities/user.entity';
 let passwordHash: string;
 let userRepo: { findOne: jest.Mock; delete: jest.Mock; save: jest.Mock };
 let dataSource: { query: jest.Mock };
+let jwt: { sign: jest.Mock };
+let photos: { filenamesOf: jest.Mock; removeFiles: jest.Mock };
 let service: AuthService;
 
 beforeAll(async () => {
@@ -22,13 +24,19 @@ beforeAll(async () => {
 beforeEach(() => {
   userRepo = { findOne: jest.fn(), delete: jest.fn(), save: jest.fn() };
   dataSource = { query: jest.fn() };
+  jwt = { sign: jest.fn(() => 'fresh-token') };
+  photos = {
+    filenamesOf: jest.fn().mockResolvedValue(['a.jpg']),
+    removeFiles: jest.fn(),
+  };
   service = new AuthService(
     {} as never,
-    {} as never,
+    jwt as never,
     userRepo as unknown as Repository<User>,
     dataSource as unknown as DataSource,
     {} as never,
     {} as never,
+    photos as never,
   );
 });
 
@@ -64,6 +72,18 @@ describe('AuthService.deleteAccount', () => {
     expect(userRepo.delete).toHaveBeenCalledWith(7);
   });
 
+  it('takes the photo files with the account, only once the row is gone', async () => {
+    userRepo.findOne.mockResolvedValue(registered());
+    await service.deleteAccount(7, 'correct-horse');
+    expect(photos.removeFiles).toHaveBeenCalledWith(['a.jpg']);
+    expect(photos.filenamesOf.mock.invocationCallOrder[0]).toBeLessThan(
+      userRepo.delete.mock.invocationCallOrder[0],
+    );
+    expect(userRepo.delete.mock.invocationCallOrder[0]).toBeLessThan(
+      photos.removeFiles.mock.invocationCallOrder[0],
+    );
+  });
+
   it('lets a guest delete without any password', async () => {
     userRepo.findOne.mockResolvedValue(guest());
     await service.deleteAccount(9);
@@ -93,6 +113,18 @@ describe('AuthService.changePassword', () => {
     const saved = userRepo.save.mock.calls[0][0];
     expect(saved.passwordHash).not.toBe(passwordHash);
     expect(saved.passwordHash).not.toContain('new-password-1');
+  });
+
+  it('ends older sessions and hands this device a current token', async () => {
+    userRepo.findOne.mockResolvedValue({ ...registered(), tokenVersion: 2 });
+    const token = await service.changePassword(
+      7,
+      'correct-horse',
+      'new-password-1',
+    );
+    expect(userRepo.save.mock.calls[0][0].tokenVersion).toBe(3);
+    expect(jwt.sign).toHaveBeenCalledWith(expect.objectContaining({ tv: 3 }));
+    expect(token).toBe('fresh-token');
   });
 
   it('refuses guests, who have no password to change', async () => {

@@ -1,9 +1,15 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as webpush from 'web-push';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { isPushServiceEndpoint } from './push-endpoint.util';
 import { PushSubscription } from './push-subscription.entity';
 
 export interface PushPayload {
@@ -80,6 +86,9 @@ export class PushService {
         'Create an account to receive notifications',
       );
     }
+    if (!isPushServiceEndpoint(endpoint)) {
+      throw new BadRequestException('That is not a browser push address');
+    }
     // The endpoint identifies one browser profile. On conflict, reassign to
     // whoever is signed in now — the previous owner logged out of this device.
     await this.subscriptionRepository
@@ -116,6 +125,13 @@ export class PushService {
 
     const body = JSON.stringify(payload);
     for (const subscription of subscriptions) {
+      // Rows from before the check on subscribe are held to it here.
+      if (!isPushServiceEndpoint(subscription.endpoint)) {
+        this.logger.warn(
+          `Skipped subscription ${subscription.id}: not a known push service`,
+        );
+        continue;
+      }
       try {
         await webpush.sendNotification(
           {

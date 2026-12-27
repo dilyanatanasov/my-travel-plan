@@ -47,6 +47,13 @@ export class User {
   @Column({ name: 'email_verified', type: 'boolean', default: false })
   emailVerified: boolean;
 
+  /**
+   * Raised to end every session of this account: a JWT is only accepted
+   * while it carries the current value.
+   */
+  @Column({ name: 'token_version', type: 'integer', default: 0 })
+  tokenVersion: number;
+
   /** Drives cleanup of abandoned guest accounts. */
   @Column({ name: 'last_seen_at', type: 'timestamp', default: () => 'now()' })
   lastSeenAt: Date;

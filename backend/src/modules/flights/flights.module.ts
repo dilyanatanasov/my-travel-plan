@@ -22,6 +22,7 @@ import { City } from '../cities/entities/city.entity';
 import { VisitsModule } from '../visits/visits.module';
 import { PushModule } from '../push/push.module';
 import { MailModule } from '../mail/mail.module';
+import { LegPhotoCleanupService } from './leg-photo-cleanup.service';
 import { LegPhotosService } from './leg-photos.service';
 import { ImageProcessingService } from '../../common/services/image-processing.service';
 import { BudgetService } from './services/budget.service';
@@ -62,6 +63,7 @@ import { WatchesService } from './services/watches.service';
     FilterService,
     SafetyService,
     LegPhotosService,
+    LegPhotoCleanupService,
     ImageProcessingService,
     BudgetService,
     TravelpayoutsProvider,
@@ -82,6 +84,7 @@ import { WatchesService } from './services/watches.service';
     HubService,
     FilterService,
     SafetyService,
+    LegPhotosService,
   ],
 })
 export class FlightsModule {}

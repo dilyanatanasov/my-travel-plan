@@ -5,6 +5,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersModule } from '../users/users.module';
+import { FlightsModule } from '../flights/flights.module';
 import { MailModule } from '../mail/mail.module';
 import { AuthService } from './auth.service';
 import { AuthTokensService } from './auth-tokens.service';
@@ -19,6 +20,8 @@ import { GoogleAuthService } from './google-auth.service';
   imports: [
     UsersModule,
     MailModule,
+    // For the photo files an account deletion has to take with it.
+    FlightsModule,
     TypeOrmModule.forFeature([AuthToken, UserIdentity]),
     PassportModule,
     JwtModule.registerAsync({

@@ -113,11 +113,8 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # Security headers. The app's own CSP is deliberately absent here: the map
-    # pulls TopoJSON from a CDN, so a policy needs writing deliberately rather
-    # than guessed at.
-    include /etc/nginx/snippets/security-headers.conf;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    # Security headers, for every location that declares none of its own.
+    include /etc/nginx/snippets/security-headers-https.conf;
 
     client_max_body_size 10m;
     gzip on;
@@ -145,7 +142,7 @@ server {
     # The service worker must never be cached, or a stale one pins every
     # visitor to an old build until they clear site data.
     location = /sw.js {
-        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/security-headers-https.conf;
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;
         add_header Service-Worker-Allowed "/" always;
     }
@@ -153,7 +150,7 @@ server {
     # Neither may the manifest or the entry document — they are how a client
     # discovers the current hashed bundles.
     location = /manifest.webmanifest {
-        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/security-headers-https.conf;
         add_header Cache-Control "no-cache" always;
         types { } default_type application/manifest+json;
     }
@@ -161,19 +158,19 @@ server {
     # The version stamp behind the stale-tab reload prompt: always from the
     # server, or a cached copy would just report the cached build.
     location = /version.json {
-        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/security-headers-https.conf;
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;
     }
 
     location = /index.html {
-        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/security-headers-https.conf;
         add_header Cache-Control "no-cache, no-store, must-revalidate" always;
     }
 
     # Everything Vite fingerprints is safe to cache forever.
     location ~* \.(?:css|js|jpg|jpeg|gif|png|ico|svg|webp|woff|woff2|ttf|eot)$ {
         add_header Cache-Control "public, max-age=31536000, immutable" always;
-        include /etc/nginx/snippets/security-headers.conf;
+        include /etc/nginx/snippets/security-headers-https.conf;
     }
 
     location /health {
