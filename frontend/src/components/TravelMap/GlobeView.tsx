@@ -23,19 +23,20 @@ import type { Airport, Country, FlightJourney } from '../../types';
 import { track } from '../../lib/analytics';
 import { useMapColors } from '../../theme/mapColors';
 import { useTheme } from '../../features/theme/ThemeContext';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { getStrokeWidth, type AggregatedRoute } from '../FlightMap/routeUtils';
 import AirportMarkers from '../FlightMap/AirportMarkers';
 import ArrivalChip from '../FlightMap/ArrivalChip';
 import type { FlightFilters } from '../FlightMap/filterTypes';
 import CountriesLayer from './CountriesLayer';
-import MapSearch, { type SearchTarget } from './MapSearch';
+import type { SearchTarget } from './MapSearch';
 import { useSearchLanding } from './useSearchLanding';
 import CountryTooltip from './CountryTooltip';
 import GlobeJourney from './GlobeJourney';
 import PostcardMarker from './PostcardMarker';
 import type { ReplayPostcard } from './useReplayOrchestration';
-import MapControlPanel, { type TravelMapSettings } from './MapControlPanel';
+import type { TravelMapSettings } from './MapControlPanel';
+import MapTopControls from './MapTopControls';
 import MapLegend from './MapLegend';
 import MapZoomControls from './MapZoomControls';
 import ReplayControl from './ReplayControl';
@@ -382,6 +383,7 @@ function GlobeView({
   const { map: colors } = useMapColors();
   const { resolved: theme } = useTheme();
   const canHover = useMediaQuery('(pointer: fine)');
+  const isDesktop = useIsDesktop();
 
   /*
     The container element, both forwarded to TravelMap's viewport measurement
@@ -1286,34 +1288,24 @@ function GlobeView({
         </div>
       )}
 
-      {/*
-        Same berth and order as the flat map's control column: search on
-        top, filters beneath. Both are withheld during replay, which owns
-        the camera outright.
-      */}
+      {/* The same controls as the flat map. Withheld during replay, which
+          owns the camera outright. */}
       {!replay.isActive && (
-        <div className="absolute top-3 left-3 right-3 md:right-auto md:w-[30rem] z-30 flex flex-col gap-2">
-          <MapSearch
-            countries={countries}
-            countryCentroids={countryCentroids}
-            onGo={handleSearchGo}
-          />
-          <MapControlPanel
-            settings={settings}
-            onSettingsChange={onSettingsChange}
-            filters={filters}
-            onFiltersChange={onFiltersChange}
-            airports={filterAirports}
-            years={filterYears}
-            isOpen={isControlPanelOpen}
-            onOpenChange={onControlPanelOpenChange}
-
-          />
-        </div>
+        <MapTopControls
+          countries={countries}
+          countryCentroids={countryCentroids}
+          onGo={handleSearchGo}
+          settings={settings}
+          onSettingsChange={onSettingsChange}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          airports={filterAirports}
+          years={filterYears}
+          isOpen={isControlPanelOpen}
+          onOpenChange={onControlPanelOpenChange}
+        />
       )}
-
-      {/* Hidden during replay (density budget): the map is the show. */}
-      {!replay.isActive && (
+      {!replay.isActive && isDesktop && (
         <MapLegend showFlights={settings.showFlights} stats={stats} />
       )}
 
@@ -1336,7 +1328,10 @@ function GlobeView({
       )}
 
       <MapZoomControls
-        yieldOnMobile={Boolean(detailCard || journeyCard) && !replay.isActive}
+        yieldOnMobile={
+          Boolean(detailCard || journeyCard || isControlPanelOpen) &&
+          !replay.isActive
+        }
         extraTool={!replay.isActive ? <ReplayControl replay={replay} compact /> : null}
         bottomTool={
           /* Back to flat, mirrored from the flat map's globe button. */

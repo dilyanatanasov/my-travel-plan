@@ -1,3 +1,5 @@
+import { VISIT_TYPE_LABELS } from '../features/visits/visitTypes';
+import type { VisitType } from '../types';
 import { useTheme, type ResolvedTheme } from '../features/theme/ThemeContext';
 
 /**
@@ -171,7 +173,8 @@ export interface MapColors {
   map: MapPalette;
   hover: MapStatePalette;
   pressed: MapStatePalette;
-  legend: { label: string; color: string }[];
+  /** Every country state with its colour on this map, home first. */
+  legend: { type: VisitType; label: string; color: string }[];
 }
 
 export function getMapColors(theme: ResolvedTheme): MapColors {
@@ -180,13 +183,15 @@ export function getMapColors(theme: ResolvedTheme): MapColors {
     map,
     hover: theme === 'dark' ? DARK_HOVER : LIGHT_HOVER,
     pressed: theme === 'dark' ? DARK_PRESSED : LIGHT_PRESSED,
-    legend: [
-      { label: 'Home', color: map.home },
-      { label: 'Visited', color: map.visited },
-      { label: 'Lived', color: map.lived },
-      { label: 'Transit', color: map.transit },
-      { label: 'Want to go', color: map.wishlist },
-    ],
+    legend: (
+      [
+        ['home', map.home],
+        ['trip', map.visited],
+        ['lived', map.lived],
+        ['transit', map.transit],
+        ['wishlist', map.wishlist],
+      ] as [VisitType, string][]
+    ).map(([type, color]) => ({ type, label: VISIT_TYPE_LABELS[type], color })),
   };
 }
 

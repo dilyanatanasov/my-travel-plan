@@ -311,7 +311,7 @@ function RouteBuilder({ onSubmit, isLoading }: RouteBuilderProps) {
                 <button
                   type="button"
                   onClick={() => removeLeg(index)}
-                  className="flex-shrink-0 p-2 text-red-500 hover:bg-danger-soft rounded-lg"
+                  className="flex-shrink-0 p-2 text-danger hover:bg-danger-soft rounded-lg"
                 >
                   <svg
                     className="w-5 h-5"

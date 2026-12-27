@@ -70,7 +70,7 @@ function MapZoomControls({
   return (
     // bottom-20 on mobile clears the peek bar pinned to the canvas floor.
     <div
-      className={`absolute bottom-20 lg:bottom-4 right-3 z-20 flex-col rounded-lg overflow-hidden shadow-lg border border-current/15 divide-y divide-current/15 ${
+      className={`absolute bottom-20 lg:bottom-4 right-3 z-20 flex-col rounded-lg overflow-hidden shadow-lg border border-ink/15 divide-y divide-ink/15 ${
         yieldOnMobile ? 'hidden sm:flex' : 'flex'
       }`}
     >

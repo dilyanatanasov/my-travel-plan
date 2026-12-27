@@ -48,7 +48,7 @@ function SectionRail({ activeSection, onSelect }: SectionRailProps) {
             */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-full ml-2 px-2 py-1 rounded bg-slate-900 text-white text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-30"
+              className="pointer-events-none absolute left-full ml-2 px-2 py-1 rounded bg-ink text-canvas text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-30"
             >
               {section.label}
             </span>

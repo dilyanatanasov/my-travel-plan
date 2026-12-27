@@ -52,7 +52,7 @@ function MapCard({
         tabIndex={-1}
         role={role}
         aria-label={label}
-        className={`map-card-in map-glass rounded-2xl border shadow-xl w-full max-w-sm [max-height:min(100%,60dvh)] sm:[max-height:100%] overflow-y-auto overscroll-contain pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${className}`}
+        className={`rise-in map-glass rounded-2xl border shadow-xl w-full max-w-sm [max-height:min(100%,60dvh)] sm:[max-height:100%] overflow-y-auto overscroll-contain pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${className}`}
       >
         {/* The grip says "swipe me"; a mouse has the close button. */}
         <div

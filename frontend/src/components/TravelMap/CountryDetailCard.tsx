@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { Alpha2, FlightJourney, Visit, VisitType } from '../../types';
 import { journeyRouteLabel, legEndpoints } from '../FlightMap/routeUtils';
+import { VISIT_TYPES, VISIT_TYPE_LABELS } from '../../features/visits/visitTypes';
+import { useMapColors } from '../../theme/mapColors';
 import CountryFlag from '../ui/CountryFlag';
 import MapCard, { MapCardClose } from './MapCard';
 
@@ -27,14 +29,6 @@ interface CountryDetailCardProps {
   /** Fly the map to a journey, as the Overview cards do. */
   onShowJourney: (journeyId: number) => void;
 }
-
-const TYPE_LABELS: Record<VisitType, string> = {
-  trip: 'Visited',
-  lived: 'Lived',
-  transit: 'Transit',
-  wishlist: 'Want to go',
-  home: 'Home',
-};
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
@@ -127,6 +121,7 @@ function CountryDetailCard({
   onUndo,
   onShowJourney,
 }: CountryDetailCardProps) {
+  const { legend } = useMapColors();
   const { touchingJourneys, airports, firstSeen, lastSeen } = useMemo(() => {
     const touching = isoAlpha2
       ? journeys.filter((journey) =>
@@ -264,8 +259,9 @@ function CountryDetailCard({
         aria-label={`How you visited ${countryName}`}
         className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-ink/5 mt-2"
       >
-        {(Object.keys(TYPE_LABELS) as VisitType[]).map((type) => {
+        {VISIT_TYPES.map((type) => {
           const isActive = currentType === type;
+          const color = legend.find((entry) => entry.type === type)?.color;
           return (
             <button
               key={type}
@@ -275,12 +271,21 @@ function CountryDetailCard({
               onClick={() => {
                 if (!isActive) onChangeType(type);
               }}
-              className={`min-h-11 px-1 rounded-lg text-sm font-medium transition-colors
+              // The state's own colour, so the picker doubles as the map key.
+              style={isActive ? { borderColor: color } : undefined}
+              className={`min-h-11 px-1 flex items-center justify-center gap-1.5 rounded-lg border-2 text-sm whitespace-nowrap transition-colors
                 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
-                isActive ? 'bg-brand-600 text-white' : 'map-glass-hover'
+                isActive
+                  ? 'bg-surface font-semibold shadow-sm'
+                  : 'border-transparent font-medium map-glass-hover'
               }`}
             >
-              {TYPE_LABELS[type]}
+              <span
+                aria-hidden="true"
+                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                style={{ backgroundColor: color }}
+              />
+              {VISIT_TYPE_LABELS[type]}
             </button>
           );
         })}

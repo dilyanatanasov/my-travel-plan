@@ -29,18 +29,18 @@ import JourneyHighlight from '../FlightMap/JourneyHighlight';
 import ArrivalChip from '../FlightMap/ArrivalChip';
 import SelectedJourneyCard from './SelectedJourneyCard';
 import TripShareDialog from '../../features/share/TripShareDialog';
-import MapControlPanel, { type TravelMapSettings } from './MapControlPanel';
+import type { TravelMapSettings } from './MapControlPanel';
+import MapTopControls from './MapTopControls';
 import MapZoomControls from './MapZoomControls';
 import MapLegend from './MapLegend';
 import { useMapViewport } from './useMapViewport';
 import { useMapFocus } from '../../features/map/MapFocusContext';
 import { useMapColors } from '../../theme/mapColors';
 import CountryTooltip from './CountryTooltip';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { buildCountryDisplayMap } from './countryColors';
 import CountriesLayer from './CountriesLayer';
 import CountryDetailCard from './CountryDetailCard';
-import MapSearch from './MapSearch';
 import {
   useJourneyReplay,
   journeyFlightSeconds,
@@ -60,7 +60,7 @@ import GlobeView from './GlobeView';
 import RouteChooser from './RouteChooser';
 import StopDetailCard from './StopDetailCard';
 import type { AggregatedRoute } from '../FlightMap/routeUtils';
-import { fitToPoints, type LonLat } from './fitBounds';
+import { fitToPoints, keepWorldInView, type LonLat } from './fitBounds';
 
 
 const MIN_ZOOM = 1;
@@ -226,14 +226,17 @@ function TravelMap() {
   );
   const [hoveredRoute, setHoveredRoute] = useState<AggregatedRoute | null>(null);
 
+  const isDesktop = useIsDesktop();
   const closeCards = useCallback(() => {
+    // On a phone the layers panel is one more card over the map.
+    if (!isDesktop) setIsControlPanelOpen(false);
     setCountryCard(null);
     setOpenStop(null);
     setSelectedJourney(null);
     // The tooltip follows the cursor's LAST hover, and deselecting does
     // not re-fire hover events, so it would stay glued to the pointer.
     setHoveredRoute(null);
-  }, []);
+  }, [isDesktop]);
   const openCountryCard = useCallback(
     (card: OpenCountryCard) => {
       closeCards();
@@ -585,7 +588,10 @@ function TravelMap() {
       visitByCountryId,
       onAdd: handleAddCountry,
       isBlocked: Boolean(selectedJourney) || replay.isActive,
-      isReading: openStop !== null || (countryCard ? !countryCard.marking : false),
+      isReading:
+        openStop !== null ||
+        (isControlPanelOpen && !isDesktop) ||
+        (countryCard ? !countryCard.marking : false),
       wasDragRef,
       clickConsumedRef,
       onOpenCard: openTappedCountry,
@@ -683,6 +689,8 @@ function TravelMap() {
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [replay.isActive, replay.current]);
 
+  const isPhonePanelOpen = isControlPanelOpen && !isDesktop;
+
   const openCountry = countryCard
     ? (countryByIsoCode.get(countryCard.isoCode) ?? null)
     : null;
@@ -694,7 +702,9 @@ function TravelMap() {
   useBackToClose(
     !canHover &&
       !replay.isActive &&
-      Boolean(openCountry || openStop || selectedJourney),
+      Boolean(
+        openCountry || openStop || selectedJourney || isPhonePanelOpen,
+      ),
     closeCards,
   );
 
@@ -784,8 +794,12 @@ function TravelMap() {
     }
     // maxZoom 3 keeps some surrounding context: a frame pulled tight around
     // two neighbouring countries loses the sense of where in the world it is.
-    return fitToPoints(points, { maxZoom: 3, fill: isNarrow ? 0.55 : 0.7 });
-  }, [airports, countryDisplayMap, countryCentroids, isNarrow]);
+    const framing = fitToPoints(points, {
+      maxZoom: 3,
+      fill: isNarrow ? 0.55 : 0.7,
+    });
+    return framing && keepWorldInView(framing, defaultCenter);
+  }, [airports, countryDisplayMap, countryCentroids, isNarrow, defaultCenter]);
 
   const openingCenter = dataFraming?.center ?? defaultCenter;
   const openingZoom = dataFraming?.zoom ?? MIN_ZOOM;
@@ -1097,26 +1111,10 @@ function TravelMap() {
       )}
 
       {!replay.isActive && (
-      <div
-        /*
-          Search + layers yield to an open country card on phones (owner,
-          2026-08-18): a well-travelled country's card reaches the top of
-          a small screen, and two glass stacks fighting is worse than one
-          briefly stepping aside. Desktop keeps both - different corners.
-        */
-        className={`absolute top-3 left-3 right-3 md:right-auto md:w-[30rem] z-30 flex-col gap-2 ${
-          countryDetailCard || stopDetailCard || selectedJourney
-            ? 'hidden md:flex'
-            : 'flex'
-        }`}
-      >
-        <MapSearch
+        <MapTopControls
           countries={countries}
           countryCentroids={countryCentroids}
           onGo={handleSearchGo}
-        />
-
-        <MapControlPanel
           settings={settings}
           onSettingsChange={setSettings}
           filters={filters}
@@ -1126,29 +1124,11 @@ function TravelMap() {
           isOpen={isControlPanelOpen}
           onOpenChange={setIsControlPanelOpen}
         />
-      </div>
       )}
 
-      {/*
-        Always visible. The panel caps its own height, so it clears these
-        rather than needing them hidden. On a landscape phone the canvas is
-        short enough that an open panel can still reach the legend, which is
-        accepted: the panel is dismissible and this is a rare orientation for
-        a world map.
-      */}
-      {/* Hidden during replay (density budget): the map is the show.
-          On phones it also yields to an open card (owner, 2026-08-19) -
-          both live at the bottom, and the card is what was asked for. */}
-      {!replay.isActive && (
-        <div
-          className={
-            countryDetailCard || stopDetailCard || selectedJourney
-              ? 'hidden lg:block'
-              : 'block'
-          }
-        >
-          <MapLegend showFlights={settings.showFlights} stats={stats} />
-        </div>
+      {/* On phones the key lives behind the Layers button instead. */}
+      {!replay.isActive && isDesktop && (
+        <MapLegend showFlights={settings.showFlights} stats={stats} />
       )}
 
       {/*
@@ -1169,7 +1149,10 @@ function TravelMap() {
 
       <MapZoomControls
         yieldOnMobile={Boolean(
-          countryDetailCard || stopDetailCard || selectedJourneyCard,
+          countryDetailCard ||
+            stopDetailCard ||
+            selectedJourneyCard ||
+            isPhonePanelOpen,
         )}
         extraTool={!replay.isActive ? <ReplayControl replay={replayForUi} compact /> : null}
         bottomTool={

@@ -94,7 +94,7 @@ function RouteChooser({
           type="button"
           role="menuitem"
           onClick={onPickCountry}
-          className="w-full flex items-center gap-2 px-3 min-h-10 text-left text-sm hover:bg-surface-sunken border-t border-current/10"
+          className="w-full flex items-center gap-2 px-3 min-h-10 text-left text-sm hover:bg-surface-sunken border-t border-ink/10"
         >
           <span className="truncate">
             {countryName} <span className="map-glass-muted">(the country)</span>

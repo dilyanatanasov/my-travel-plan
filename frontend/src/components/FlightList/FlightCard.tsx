@@ -487,7 +487,7 @@ function FlightCard({
         <button
           onClick={() => onDelete(journey.id)}
           aria-label="Delete this journey"
-          className="hidden sm:block p-2 text-ink-subtle hover:text-red-500 hover:bg-danger-soft rounded-lg transition-colors"
+          className="hidden sm:block p-2 text-ink-subtle hover:text-danger hover:bg-danger-soft rounded-lg transition-colors"
         >
           <svg
             className="w-5 h-5"
@@ -616,7 +616,7 @@ function FlightCard({
                       type="button"
                       onClick={() => removeStop(index)}
                       aria-label="Remove this stop"
-                      className="flex-shrink-0 p-1.5 text-ink-subtle hover:text-red-500 rounded"
+                      className="flex-shrink-0 p-1.5 text-ink-subtle hover:text-danger rounded"
                     >
                       ✕
                     </button>
@@ -775,7 +775,7 @@ function FlightCard({
                   photos (legs are rebuilt), noted in the edit form. */}
               {leg.id && <StopPhotoControl legId={leg.id} />}
               {index < journey.legs.length - 1 && (
-                <span className="text-gray-300 mx-1">|</span>
+                <span className="text-ink-subtle mx-1">|</span>
               )}
             </div>
           ))}
