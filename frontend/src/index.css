@@ -42,6 +42,24 @@ body {
   them from the path's start to its end, i.e. departure to arrival, which is
   what conveys direction.
 */
+/* Map cards rise from where a swipe sends them back to. */
+@keyframes map-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.map-card-in {
+  animation: map-card-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-card-in {
+    animation: none;
+  }
+}
+
 @keyframes route-flow {
   to {
     stroke-dashoffset: -32;

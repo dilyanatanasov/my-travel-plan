@@ -60,16 +60,15 @@ export interface Visit {
 export interface CreateVisitDto {
   countryId?: number;
   countryIso?: string;
-  visitedAt?: string;
-  notes?: string;
+  visitedAt?: string | null;
+  notes?: string | null;
   visitType?: VisitType;
-  source?: VisitSource;
-  flightJourneyId?: number;
 }
 
 export interface UpdateVisitDto {
-  visitedAt?: string;
-  notes?: string;
+  /** Date only, YYYY-MM-DD; null clears it. */
+  visitedAt?: string | null;
+  notes?: string | null;
   visitType?: VisitType;
 }
 

@@ -5,15 +5,14 @@ import {
   useGetCountriesQuery,
 } from '../../features/visits/visitsApi';
 import { useVisitActions } from '../../features/visits/useVisitActions';
-import { useToast } from '../Toast/ToastProvider';
+import type { VisitChange } from '../../features/visits/visitWrites';
 import { track } from '../../lib/analytics';
-import type { Visit, FlightJourney, Airport } from '../../types';
+import type { Country, Visit, FlightJourney, Airport } from '../../types';
 import {
   useGetFlightsQuery,
   useGetLegPhotoIdsQuery,
 } from '../../features/flights/flightsApi';
 import PostcardMarker from './PostcardMarker';
-import { useUpdateVisitMutation } from '../../features/visits/visitsApi';
 import {
   aggregateRoutes,
   extractUniqueAirports,
@@ -51,7 +50,11 @@ import {
 import { useReplayAudio } from './useReplayAudio';
 import { useReplayOrchestration } from './useReplayOrchestration';
 import { useSearchLanding } from './useSearchLanding';
-import { useCountryInteraction } from './useCountryInteraction';
+import {
+  useCountryInteraction,
+  type OpenCountryCard,
+} from './useCountryInteraction';
+import { useBackToClose } from './useBackToClose';
 import ReplayControl from './ReplayControl';
 import GlobeView from './GlobeView';
 import RouteChooser from './RouteChooser';
@@ -94,16 +97,18 @@ const DEFAULT_SETTINGS: TravelMapSettings = {
  */
 const GLOBE_MODE_KEY = 'contrail:globe-mode';
 
+/** The map itself, as opposed to the cards and controls floating over it. */
+function isOnMap(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('.rsm-svg') !== null;
+}
+
 function TravelMap() {
   // Data queries
   const { data: visits = [] } = useGetVisitsQuery();
   const { data: countries = [] } = useGetCountriesQuery();
   const { data: flights = [] } = useGetFlightsQuery();
 
-  // Mutations
-  const [updateVisit] = useUpdateVisitMutation();
-  const { addVisitForCountry, removeVisitWithUndo } = useVisitActions();
-  const { showToast } = useToast();
+  const { changeCountry, undoChange, removeVisitWithUndo } = useVisitActions();
 
   // State
   const [settings, setSettings] = useState<TravelMapSettings>(DEFAULT_SETTINGS);
@@ -133,7 +138,6 @@ function TravelMap() {
     track('map_interact', { kind: on ? 'globe-on' : 'globe-off' });
   }, []);
   const [filters, setFilters] = useState<FlightFilters>(DEFAULT_FILTERS);
-  const [hoveredRoute, setHoveredRoute] = useState<AggregatedRoute | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
 
   // Collapsed by default: this is a card floating over the map, so opening it
@@ -210,21 +214,40 @@ function TravelMap() {
   });
 
   /*
-    The country whose detail card is open. Held as an ISO code rather than the
-    visit, so the card survives the visit object being replaced when its type
-    changes.
+    The cards share one berth, so opening any of them closes the others.
+    The country is held by ISO code rather than as the visit, so its card
+    survives the visit being replaced when its type changes.
   */
-  const [openCountryIso, setOpenCountryIso] = useState<string | null>(null);
-  /*
-    The stop card (owner ask, 2026-08-19): a tapped airport/city marker,
-    in the map's one vocabulary. It shares the floating-card berth with
-    the country and journey cards - opening any one closes the others,
-    so the corner never stacks.
-  */
+  const [countryCard, setCountryCard] = useState<OpenCountryCard | null>(null);
   const [openStop, setOpenStop] = useState<Airport[] | null>(null);
-  useEffect(() => {
-    if (openCountryIso) setOpenStop(null);
-  }, [openCountryIso]);
+  // The journey highlighted by clicking one of its routes.
+  const [selectedJourney, setSelectedJourney] = useState<FlightJourney | null>(
+    null
+  );
+  const [hoveredRoute, setHoveredRoute] = useState<AggregatedRoute | null>(null);
+
+  const closeCards = useCallback(() => {
+    setCountryCard(null);
+    setOpenStop(null);
+    setSelectedJourney(null);
+    // The tooltip follows the cursor's LAST hover, and deselecting does
+    // not re-fire hover events, so it would stay glued to the pointer.
+    setHoveredRoute(null);
+  }, []);
+  const openCountryCard = useCallback(
+    (card: OpenCountryCard) => {
+      closeCards();
+      setCountryCard(card);
+    },
+    [closeCards],
+  );
+  const selectJourney = useCallback(
+    (journey: FlightJourney | null) => {
+      closeCards();
+      setSelectedJourney(journey);
+    },
+    [closeCards],
+  );
 
   /*
     Replay draws one journey at a time, in date order, reusing the same
@@ -251,10 +274,6 @@ function TravelMap() {
     [replay],
   );
 
-  // The journey highlighted by clicking one of its routes.
-  const [selectedJourney, setSelectedJourney] = useState<FlightJourney | null>(
-    null
-  );
   /** The journey whose boarding-pass dialog is open (trip share). */
   const [shareJourney, setShareJourney] = useState<FlightJourney | null>(null);
 
@@ -276,7 +295,16 @@ function TravelMap() {
   /** Set by handlers that acted on a click, so the container does not also clear. */
   const clickConsumedRef = useRef(false);
 
+  /** A press that only put the route chooser away; its click does nothing. */
+  const dismissedChooserRef = useRef(false);
+  const isChooserOpenRef = useRef(false);
+
   const handlePointerDownCapture = useCallback((event: React.PointerEvent) => {
+    // A new gesture owes nothing to the last one: a long press that never
+    // got its click would otherwise swallow the next tap.
+    clickConsumedRef.current = false;
+    dismissedChooserRef.current =
+      isChooserOpenRef.current && isOnMap(event.target);
     pointerDownAtRef.current = {
       x: event.clientX,
       y: event.clientY,
@@ -286,6 +314,11 @@ function TravelMap() {
   }, []);
 
   const handleClickCapture = useCallback((event: React.MouseEvent) => {
+    if (dismissedChooserRef.current) {
+      dismissedChooserRef.current = false;
+      event.stopPropagation();
+      return;
+    }
     const start = pointerDownAtRef.current;
     if (!start) return;
     const distance = Math.hypot(
@@ -342,7 +375,13 @@ function TravelMap() {
   const { searchBlinkIso, searchPing, handleSearchGo } = useSearchLanding({
     countryBounds,
     onFrame: handleSearchFrame,
-    onOpenCountry: setOpenCountryIso,
+    onOpenCountry: useCallback(
+      (isoCode: string | null) => {
+        if (isoCode) openCountryCard({ isoCode, marking: false, undo: null });
+        else closeCards();
+      },
+      [openCountryCard, closeCards],
+    ),
   });
 
   const handleResetView = useCallback(() => {
@@ -356,29 +395,25 @@ function TravelMap() {
 
   const clearSelection = useCallback(() => {
     clickConsumedRef.current = true;
-    setSelectedJourney(null);
-    // The tooltip follows the cursor's LAST hover, and deselecting does
-    // not re-fire hover events - so it sat glued to the pointer after
-    // Esc or an ocean tap (owner report, 2026-08-19).
-    setHoveredRoute(null);
-  }, []);
+    closeCards();
+  }, [closeCards]);
 
   /**
-   * Anything inside the map that did not deliberately handle the click clears
-   * the selection.
+   * A tap on the map that nothing else handled puts away whatever is open.
    *
-   * Previously only the ocean rect and countries cleared, so a tap that
-   * landed on an airport dot — a circle with no handler — was swallowed and
-   * the highlight appeared stuck. Handling it at the container means every
-   * gap in the map behaves the same way, including gaps added later.
+   * Handled at the container so every gap in the map behaves the same way,
+   * including gaps added later. Taps on the floating cards and controls also
+   * bubble up here, and those must not count as "outside".
    */
-  const handleContainerClick = useCallback(() => {
-    const consumed = clickConsumedRef.current;
-    clickConsumedRef.current = false;
-    if (consumed || wasDragRef.current) return;
-    setSelectedJourney(null);
-    setHoveredRoute(null);
-  }, []);
+  const handleContainerClick = useCallback(
+    (event: React.MouseEvent) => {
+      const consumed = clickConsumedRef.current;
+      clickConsumedRef.current = false;
+      if (consumed || wasDragRef.current || !isOnMap(event.target)) return;
+      closeCards();
+    },
+    [closeCards],
+  );
 
   /*
     The tap chooser (owner pick, 2026-08-18): a tap where several route
@@ -391,6 +426,8 @@ function TravelMap() {
     point: { x: number; y: number };
     countryIso: string | null;
   } | null>(null);
+  isChooserOpenRef.current = routeChooser !== null;
+  const closeRouteChooser = useCallback(() => setRouteChooser(null), []);
 
   const handleAmbiguousTap = useCallback(
     (
@@ -421,24 +458,18 @@ function TravelMap() {
       const bDate = b.journeyDate ? new Date(b.journeyDate).getTime() : 0;
       return bDate - aDate;
     })[0];
-    setSelectedJourney(journey ?? null);
-    // Hover events stop while a journey is selected, so a stale tooltip
-    // would ride the cursor through the whole selection otherwise.
-    setHoveredRoute(null);
-    // One berth, one card.
-    setOpenStop(null);
-  }, [replay.isActive]);
+    selectJourney(journey ?? null);
+  }, [replay.isActive, selectJourney]);
 
   /** Marker tap opens the stop card - gesture-guarded, berth-exclusive. */
   const handleSelectStop = useCallback(
     (stops: Airport[]) => {
       if (wasDragRef.current || replay.isActive || stops.length === 0) return;
       clickConsumedRef.current = true;
+      closeCards();
       setOpenStop(stops);
-      setOpenCountryIso(null);
-      setSelectedJourney(null);
     },
-    [replay.isActive],
+    [replay.isActive, closeCards],
   );
 
   // Build country display map from visits
@@ -446,9 +477,9 @@ function TravelMap() {
 
   // Build lookup maps
   const countryByIsoCode = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, Country>();
     countries.forEach((c) => {
-      map.set(c.isoCode, c.id);
+      map.set(c.isoCode, c);
     });
     return map;
   }, [countries]);
@@ -526,22 +557,40 @@ function TravelMap() {
     return `${parts.join('. ')}. Use the Countries section to add, change or remove a country.`;
   }, [stats]);
 
-  /* Tap-cycle and long-press editing live in useCountryInteraction; the
-     drag/consumed refs stay here because the whole container shares them. */
-  const { handleCountryClick, handleCountryLongPress } = useCountryInteraction({
-    countryByIsoCode,
-    visitByCountryId,
-    addVisitForCountry,
-    updateVisit,
-    removeVisitWithUndo,
-    showToast,
-    hasSelectedJourney: Boolean(selectedJourney),
-    replayActive: replay.isActive,
-    wasDragRef,
-    clickConsumedRef,
-    onOpenCountry: setOpenCountryIso,
-  });
-
+  /* What a tap or a hold means lives in useCountryInteraction; the drag and
+     consumed refs stay here because the whole container shares them. */
+  /*
+    Until it is moved, the view follows the user's own places. Marking one
+    would then slide the map and put the next country somewhere else than
+    where they were about to tap, so a tap holds the view still first.
+  */
+  const openTappedCountry = useCallback(
+    (card: OpenCountryCard) => {
+      if (!hasMovedMap) {
+        setCenter(openingViewRef.current.center);
+        setZoom(openingViewRef.current.zoom);
+        setHasMovedMap(true);
+      }
+      openCountryCard(card);
+    },
+    [hasMovedMap, openCountryCard],
+  );
+  const handleAddCountry = useCallback(
+    (country: Country) => changeCountry(country, {}),
+    [changeCountry],
+  );
+  const { handleCountryClick, handleCountryLongPress, pickCountry } =
+    useCountryInteraction({
+      countryByIsoCode,
+      visitByCountryId,
+      onAdd: handleAddCountry,
+      isBlocked: Boolean(selectedJourney) || replay.isActive,
+      isReading: openStop !== null || (countryCard ? !countryCard.marking : false),
+      wasDragRef,
+      clickConsumedRef,
+      onOpenCard: openTappedCountry,
+      onCloseCards: closeCards,
+    });
 
   /*
     The replay's narration state — revealed countries, landing flash, airport
@@ -634,24 +683,20 @@ function TravelMap() {
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [replay.isActive, replay.current]);
 
-  const openCountry = useMemo(() => {
-    if (!openCountryIso) return null;
-    const countryId = countryByIsoCode.get(openCountryIso);
-    if (!countryId) return null;
-    const visit = visitByCountryId.get(countryId) ?? null;
-    // No visit is a valid card now (long-press stopped auto-adding): the
-    // name and alpha-2 come from the countries table instead.
-    const country =
-      visit?.country ?? countries.find((c) => c.id === countryId) ?? null;
-    return {
-      countryId,
-      // Alpha-2, which is what the airports table stores. The map's own key
-      // is alpha-3, and joining on it matched nothing.
-      isoAlpha2: country?.isoCode2 ?? null,
-      visit,
-      name: country?.name ?? openCountryIso,
-    };
-  }, [openCountryIso, countryByIsoCode, visitByCountryId, countries]);
+  const openCountry = countryCard
+    ? (countryByIsoCode.get(countryCard.isoCode) ?? null)
+    : null;
+  const openCountryVisit = openCountry
+    ? (visitByCountryId.get(openCountry.id) ?? null)
+    : null;
+
+  // Phones only: on a computer Back means the previous page.
+  useBackToClose(
+    !canHover &&
+      !replay.isActive &&
+      Boolean(openCountry || openStop || selectedJourney),
+    closeCards,
+  );
 
   const handleRouteHover = useCallback(
     (route: AggregatedRoute | null, event?: React.MouseEvent) => {
@@ -684,9 +729,9 @@ function TravelMap() {
     if (focusedJourneyId === null) return;
     const journey = flights.find((f) => f.id === focusedJourneyId);
     if (!journey) return;
-    setSelectedJourney(journey);
+    selectJourney(journey);
     clearFocus();
-  }, [focusedJourneyId, flights, clearFocus]);
+  }, [focusedJourneyId, flights, clearFocus, selectJourney]);
 
   // Highlighted airports: every stop on a selected journey, otherwise the two
   // ends of whatever route is hovered.
@@ -748,81 +793,65 @@ function TravelMap() {
   const effectiveCenter = hasMovedMap ? center : openingCenter;
   const effectiveZoom = hasMovedMap ? zoom : openingZoom;
 
-  /*
-    One card for both modes (D8): the flat map renders it in place, the globe
-    receives it as a slot. Same berth as the journey card — they are never
-    open together (and the globe has no journey selection at all).
-  */
-  /*
-    The card's ceiling is its CONTAINER, not the viewport (owner report,
-    2026-08-18: Bulgaria's four airports pushed it under the top bar on
-    mobile). The wrapper now spans from below the map's top controls to
-    the card's bottom anchor; the card fills upward inside it and can
-    never leave the map area. justify-end keeps it hugging the bottom.
-  */
-  const countryDetailCard = openCountry && !selectedJourney && (
-    <div className="absolute z-20 left-3 right-3 sm:right-auto sm:w-96 bottom-20 lg:bottom-4 lg:left-auto lg:right-20 top-16 md:top-3 flex flex-col justify-end pointer-events-none">
-      <CountryDetailCard
-        countryName={openCountry.name}
-        isoAlpha2={openCountry.isoAlpha2}
-        visit={openCountry.visit}
-        journeys={flights}
-        onClose={() => setOpenCountryIso(null)}
-        onChangeType={(type) => {
-          // Picking a type on a country that is not on the map yet is what
-          // adds it - with exactly that type, no silent 'visited' default.
-          if (openCountry.visit) {
-            void updateVisit({
-              id: openCountry.visit.id,
-              data: { visitType: type },
-            });
-          } else {
-            void addVisitForCountry(openCountry.countryId, openCountry.name, type);
-          }
-        }}
-        onRemove={() => {
-          setOpenCountryIso(null);
-          if (openCountry.visit) void removeVisitWithUndo(openCountry.visit);
-        }}
-        onShowJourney={(journeyId) => {
-          const journey = flights.find((f) => f.id === journeyId);
-          if (!journey) return;
-          setOpenCountryIso(null);
-          setSelectedJourney(journey);
-          // The globe flies selections itself now (owner ask,
-          // 2026-08-19) - no more being kicked to the flat map.
-        }}
-      />
-    </div>
+  const showJourney = (journeyId: number) => {
+    const journey = flights.find((f) => f.id === journeyId);
+    if (journey) selectJourney(journey);
+  };
+
+  /** Edits made from the card stay undoable for as long as it is open. */
+  const editFromCard = (change: VisitChange) => {
+    if (!openCountry) return;
+    const undo = changeCountry(openCountry, change);
+    setCountryCard((card) => card && { ...card, undo });
+  };
+
+  /* One card for both modes (D8): the flat map renders it in place, the
+     globe receives it as a slot. MapCard owns the berth they share. */
+  const countryDetailCard = countryCard && openCountry && (
+    <CountryDetailCard
+      // A fresh card per country, so one's date editor never opens on the next.
+      key={openCountry.id}
+      countryName={openCountry.name}
+      // Alpha-2, which is what the airports table stores; the map's own key
+      // is alpha-3, and joining on it matched nothing.
+      isoAlpha2={openCountry.isoCode2}
+      visit={openCountryVisit}
+      journeys={flights}
+      onClose={closeCards}
+      onChangeType={(visitType) => editFromCard({ visitType })}
+      onChangeDate={(visitedAt) => editFromCard({ visitedAt })}
+      onUndo={
+        countryCard.undo
+          ? () => {
+              void undoChange(countryCard.undo!);
+              // Undoing the tap that marked it undoes the card it opened.
+              if (countryCard.undo!.before === null) closeCards();
+              else setCountryCard({ ...countryCard, undo: null });
+            }
+          : undefined
+      }
+      onRemove={() => {
+        closeCards();
+        if (openCountryVisit) void removeVisitWithUndo(openCountryVisit);
+      }}
+      onShowJourney={showJourney}
+    />
   );
 
-  /* The stop card, both modes, same berth wrapper as the country card. */
-  const stopDetailCard = openStop && !selectedJourney && !openCountry && (
-    <div className="absolute z-20 left-3 right-3 sm:right-auto sm:w-96 bottom-20 lg:bottom-4 lg:left-auto lg:right-20 top-16 md:top-3 flex flex-col justify-end pointer-events-none">
-      <StopDetailCard
-        stops={openStop}
-        journeys={flights}
-        visitCounts={airportVisitCounts}
-        onClose={() => setOpenStop(null)}
-        onShowJourney={(journeyId) => {
-          const journey = flights.find((f) => f.id === journeyId);
-          if (!journey) return;
-          setOpenStop(null);
-          setSelectedJourney(journey);
-        }}
-      />
-    </div>
+  const stopDetailCard = openStop && (
+    <StopDetailCard
+      stops={openStop}
+      journeys={flights}
+      visitCounts={airportVisitCounts}
+      onClose={closeCards}
+      onShowJourney={showJourney}
+    />
   );
 
-  /* One journey card for both modes, same pattern as the country card:
-     the flat map renders it in place, the globe receives it as a slot. */
   const selectedJourneyCard = selectedJourney && (
     <SelectedJourneyCard
       journey={selectedJourney}
-      onClose={() => {
-        setSelectedJourney(null);
-        setHoveredRoute(null);
-      }}
+      onClose={closeCards}
       onShare={() => setShareJourney(selectedJourney)}
     />
   );
@@ -862,7 +891,8 @@ function TravelMap() {
         detailCard={countryDetailCard || stopDetailCard || undefined}
         selectedJourney={selectedJourney}
         onSelectRoute={handleSelectRoute}
-        onClearJourney={() => setSelectedJourney(null)}
+        onPressStart={handlePointerDownCapture}
+        onMapClick={handleContainerClick}
         journeyCard={selectedJourneyCard || undefined}
         onSelectStop={handleSelectStop}
         postcard={postcard}
@@ -1138,7 +1168,9 @@ function TravelMap() {
       )}
 
       <MapZoomControls
-        yieldOnMobile={Boolean(countryDetailCard)}
+        yieldOnMobile={Boolean(
+          countryDetailCard || stopDetailCard || selectedJourneyCard,
+        )}
         extraTool={!replay.isActive ? <ReplayControl replay={replayForUi} compact /> : null}
         bottomTool={
           /* The mode toggle lives with the map tools, not the filters (the
@@ -1204,6 +1236,28 @@ function TravelMap() {
       {countryDetailCard}
       {stopDetailCard}
 
+      {/* Any pointer: overlapping routes are hardest to hit with a finger. */}
+      {routeChooser && !replay.isActive && (
+        <RouteChooser
+          candidates={routeChooser.candidates}
+          point={routeChooser.point}
+          countryName={
+            routeChooser.countryIso
+              ? (countryByIsoCode.get(routeChooser.countryIso)?.name ?? null)
+              : null
+          }
+          onPickRoute={(route) => {
+            closeRouteChooser();
+            handleSelectRoute(route);
+          }}
+          onPickCountry={() => {
+            closeRouteChooser();
+            if (routeChooser.countryIso) pickCountry(routeChooser.countryIso);
+          }}
+          onClose={closeRouteChooser}
+        />
+      )}
+
       {/* Hover-only. On touch the route's details are in the card instead. */}
       {canHover && (
         <>
@@ -1211,29 +1265,6 @@ function TravelMap() {
               exactly on top of the chooser's first row. */}
           {!routeChooser && (
             <RouteTooltip route={hoveredRoute} position={tooltipPosition} />
-          )}
-          {routeChooser && !replay.isActive && (
-            <RouteChooser
-              candidates={routeChooser.candidates}
-              point={routeChooser.point}
-              countryName={
-                routeChooser.countryIso
-                  ? (countries.find(
-                      (country) => country.isoCode === routeChooser.countryIso,
-                    )?.name ?? null)
-                  : null
-              }
-              onPickRoute={(route) => {
-                setRouteChooser(null);
-                handleSelectRoute(route);
-              }}
-              onPickCountry={() => {
-                const iso = routeChooser.countryIso;
-                setRouteChooser(null);
-                if (iso) handleCountryClick(iso);
-              }}
-              onClose={() => setRouteChooser(null)}
-            />
           )}
           {!hoveredRoute && (
             <CountryTooltip name={hoveredCountry} position={tooltipPosition} />

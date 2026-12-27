@@ -23,7 +23,6 @@ import { getSection, type SectionId } from '../components/AppShell/sections';
 import {
   useGetCountriesQuery,
   useGetVisitsQuery,
-  useUpdateVisitMutation,
 } from '../features/visits/visitsApi';
 import { useVisitActions } from '../features/visits/useVisitActions';
 import { useToast } from '../components/Toast/ToastProvider';
@@ -31,7 +30,7 @@ import { track } from '../lib/analytics';
 import { useSectionDwell } from '../lib/useSectionDwell';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { MapFocusProvider } from '../features/map/MapFocusContext';
-import type { VisitType, Visit } from '../types';
+import type { Country } from '../types';
 
 
 /** One-time "add the flight?" toast after the first country is marked. */
@@ -74,7 +73,10 @@ function TravelMapPage() {
     const requested = (location.state as { section?: SectionId } | null)
       ?.section;
     setActiveSection(requested ?? null);
-  }, [location.key, location.state]);
+    // The key alone: going Back out of a map card re-reads the same entry
+    // with a fresh copy of its state, which is not a new request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
 
   // "Where do they stay the most" - null section means the bare map.
   useSectionDwell(activeSection ?? 'map');
@@ -86,8 +88,7 @@ function TravelMapPage() {
   // every journey with its legs and airports). The Stats panel still fetches
   // the full stats when opened.
   const { data: flightSummary } = useGetFlightSummaryQuery();
-  const [updateVisit] = useUpdateVisitMutation();
-  const { addVisitForCountry, removeVisitWithUndo } = useVisitActions();
+  const { changeCountry, undoChange, removeVisitWithUndo } = useVisitActions();
   const { showToast } = useToast();
 
   const visitedCountryIds = useMemo(
@@ -95,101 +96,35 @@ function TravelMapPage() {
     [visits]
   );
 
-  const visitByCountryId = useMemo(() => {
-    const map = new Map<number, Visit>();
-    visits.forEach((v) => map.set(v.countryId, v));
-    return map;
-  }, [visits]);
-
-  const handleToggleCountry = useCallback(
-    async (countryId: number) => {
-      const existingVisit = visitByCountryId.get(countryId);
+  const handleAddCountry = useCallback(
+    (country: Country) => {
       // kind only - never which country (analytics privacy rule).
       track('map_interact', { kind: 'country_open' });
-      /*
-        Tap cycles the state (user's design, 2026-08-13; lived added
-        2026-08-17): none → visited → lived → transit → want to go → removed.
-
-        Home is deliberately NOT in the cycle: it is set only via the picker,
-        and tapping it keeps the old remove-with-undo - a stray tap must
-        never silently demote someone's home country. The picker remains the
-        direct path to any state.
-      */
-      if (existingVisit) {
-        // Same cycle as the map layer (lived joined 2026-08-17); toasts
-        // share the coalescing key so cycling never stacks messages.
-        const type = existingVisit.visitType || 'trip';
-        if (type === 'trip') {
-          await updateVisit({
-            id: existingVisit.id,
-            data: { visitType: 'lived' },
-          }).unwrap();
-          showToast('Lived here - tap again for transit', {
-            durationMs: 3000,
-            key: 'visit-cycle',
-          });
-        } else if (type === 'lived') {
-          await updateVisit({
-            id: existingVisit.id,
-            data: { visitType: 'transit' },
-          }).unwrap();
-          showToast('Marked as transit - tap again for "want to go"', {
-            durationMs: 3000,
-            key: 'visit-cycle',
-          });
-        } else if (type === 'transit') {
-          await updateVisit({
-            id: existingVisit.id,
-            data: { visitType: 'wishlist' },
-          }).unwrap();
-          showToast('On your "want to go" list - tap again to clear', {
-            durationMs: 3000,
-            key: 'visit-cycle',
-          });
-        } else {
-          // wishlist completes the cycle; home skips it entirely.
-          await removeVisitWithUndo(existingVisit);
-        }
-        return;
-      }
-      await addVisitForCountry(countryId);
+      const undo = changeCountry(country, {});
       /*
         One-time flights nudge, at the moment of highest intent: they just
         marked somewhere they've been. Phrased as a question because flights
         are optional - bus, train and ship travellers have already done
-        everything they need by tapping (user decision, 2026-08-13).
+        everything they need by adding it (user decision, 2026-08-13).
       */
       if (!localStorage.getItem(FLIGHT_NUDGE_KEY)) {
         localStorage.setItem(FLIGHT_NUDGE_KEY, '1');
-        showToast('Marked as visited ✓ - got there by plane?', {
+        showToast(`Added ${country.name} - got there by plane?`, {
           durationMs: 8000,
-          key: 'visit-cycle',
+          key: `visit-${country.id}`,
           action: {
             label: 'Add the flight',
             onAction: () => setActiveSection('flights'),
           },
         });
+        return;
       }
+      showToast(`Added ${country.name}`, {
+        key: `visit-${country.id}`,
+        action: { label: 'Undo', onAction: () => undoChange(undo) },
+      });
     },
-    [visitByCountryId, addVisitForCountry, removeVisitWithUndo, updateVisit, showToast]
-  );
-
-  const handleRemoveVisit = useCallback(
-    async (visit: Visit) => {
-      await removeVisitWithUndo(visit);
-    },
-    [removeVisitWithUndo]
-  );
-
-  const handleUpdateVisitType = useCallback(
-    async (visitId: number, visitType: VisitType) => {
-      try {
-        await updateVisit({ id: visitId, data: { visitType } }).unwrap();
-      } catch {
-        showToast('Could not update that country', { tone: 'error' });
-      }
-    },
-    [updateVisit, showToast]
+    [changeCountry, undoChange, showToast],
   );
 
   /*
@@ -279,14 +214,16 @@ function TravelMapPage() {
               <CountrySelector
                 countries={countries}
                 visitedCountryIds={visitedCountryIds}
-                onToggleCountry={handleToggleCountry}
+                onAddCountry={handleAddCountry}
               />
             </div>
             <CountryList
               visits={visits}
               isLoading={visitsLoading}
-              onRemove={handleRemoveVisit}
-              onUpdateVisitType={handleUpdateVisitType}
+              onRemove={removeVisitWithUndo}
+              onUpdateVisitType={(visit, visitType) =>
+                changeCountry(visit.country, { visitType })
+              }
             />
           </div>
         );

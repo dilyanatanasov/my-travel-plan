@@ -1,12 +1,13 @@
 import type { Visit, VisitType } from '../../types';
 import CountryFlag from '../ui/CountryFlag';
+import { countryRowId } from './countryRow';
 
 interface CountryListProps {
   visits: Visit[];
   isLoading: boolean;
   /** Takes the whole visit so the caller can offer undo with its full record. */
   onRemove: (visit: Visit) => void;
-  onUpdateVisitType?: (visitId: number, visitType: VisitType) => void;
+  onUpdateVisitType?: (visit: Visit, visitType: VisitType) => void;
 }
 
 // Mirrors the map's visit-type colours so a "Transit" badge here is the same
@@ -78,7 +79,7 @@ function CountryList({
         <div className="p-6 text-center text-ink-muted">
           <p>No countries visited yet.</p>
           <p className="text-sm mt-1">
-            Click on a country on the map to add it!
+            Search above, or tap a country on the map.
           </p>
         </div>
       ) : (
@@ -91,7 +92,8 @@ function CountryList({
 
             return (
               <li
-                key={visit.id}
+                key={visit.countryId}
+                id={countryRowId(visit.countryId)}
                 className="py-3 flex items-center justify-between gap-3 hover:bg-surface-sunken"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -110,7 +112,7 @@ function CountryList({
                           value={visitType}
                           onChange={(e) =>
                             onUpdateVisitType(
-                              visit.id,
+                              visit,
                               e.target.value as VisitType
                             )
                           }
@@ -142,7 +144,9 @@ function CountryList({
                       {/* Date */}
                       {visit.visitedAt && (
                         <span className="text-xs text-ink-muted">
-                          {new Date(visit.visitedAt).toLocaleDateString()}
+                          {new Date(visit.visitedAt).toLocaleDateString(undefined, {
+                            timeZone: 'UTC',
+                          })}
                         </span>
                       )}
                     </div>

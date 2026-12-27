@@ -282,7 +282,7 @@ interface GlobeViewProps {
   ) => void;
   replay: ReplayState;
   /*
-    Country editing on the sphere (D8, 2026-08-14): the same tap-cycle and
+    Country editing on the sphere (D8, 2026-08-14): the same tap and
     long-press handlers the flat map gets from useCountryInteraction. The
     globe guards them against its own rotate gesture before passing them on.
   */
@@ -298,7 +298,10 @@ interface GlobeViewProps {
   */
   selectedJourney?: FlightJourney | null;
   onSelectRoute?: (route: AggregatedRoute) => void;
-  onClearJourney?: () => void;
+  /** Any press on the globe or its controls, before anything handles it. */
+  onPressStart?: (event: React.PointerEvent) => void;
+  /** A clean tap, after whatever was under it; closes what is open. */
+  onMapClick?: (event: React.MouseEvent) => void;
   journeyCard?: ReactNode;
   /** Marker tap opens the stop card; guarded here against rotations. */
   onSelectStop?: (stops: Airport[]) => void;
@@ -363,7 +366,8 @@ function GlobeView({
   detailCard,
   selectedJourney = null,
   onSelectRoute,
-  onClearJourney,
+  onPressStart,
+  onMapClick,
   journeyCard,
   onSelectStop,
   postcard = null,
@@ -1053,7 +1057,7 @@ function GlobeView({
   }, [homeCenter, setCamera, cancelInertia]);
 
   /*
-    The flat map's tap-cycle and long-press, guarded against the globe's own
+    The flat map's tap and long-press, guarded against the globe's own
     gestures (D8, 2026-08-14). Click fires after the gesture ended, so it
     checks the flag the gesture left behind; the long-press timer fires
     mid-gesture, so it reads the live drag state instead.
@@ -1093,15 +1097,10 @@ function GlobeView({
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
       onMouseMove={handleMouseMove}
+      onPointerDownCapture={onPressStart}
       onClick={(event) => {
-        // A clean tap on the map (not a control, not a route - routes
-        // stop propagation) releases the selected journey, flat parity.
-        if (!onClearJourney || lastGestureMovedRef.current) return;
-        const target = event.target as Element;
-        if (target.closest('button, [role="switch"], input, select, a'))
-          return;
-        if (!target.closest('svg')) return;
-        onClearJourney();
+        // The end of a rotation is not a tap.
+        if (!lastGestureMovedRef.current) onMapClick?.(event);
       }}
     >
       <ComposableMap
@@ -1337,7 +1336,7 @@ function GlobeView({
       )}
 
       <MapZoomControls
-        yieldOnMobile={Boolean(detailCard) && !replay.isActive}
+        yieldOnMobile={Boolean(detailCard || journeyCard) && !replay.isActive}
         extraTool={!replay.isActive ? <ReplayControl replay={replay} compact /> : null}
         bottomTool={
           /* Back to flat, mirrored from the flat map's globe button. */

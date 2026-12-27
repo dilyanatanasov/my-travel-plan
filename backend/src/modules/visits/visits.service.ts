@@ -1,10 +1,16 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Visit, VisitType } from './entities/visit.entity';
+import { Not, Repository } from 'typeorm';
+import { Visit, VisitSource, VisitType } from './entities/visit.entity';
 import { CreateVisitDto } from './dto/create-visit.dto';
 import { UpdateVisitDto } from './dto/update-visit.dto';
 import { CountriesService } from '../countries/countries.service';
+
+/** What only the server may say about a visit: how it came to exist. */
+interface VisitOrigin {
+  source: VisitSource;
+  flightJourneyId: number;
+}
 
 /**
  * Every method here is scoped to a single user. `userId` is deliberately the
@@ -52,7 +58,16 @@ export class VisitsService {
     return this.findByCountryId(userId, country.id);
   }
 
-  async create(userId: number, createVisitDto: CreateVisitDto): Promise<Visit> {
+  /**
+   * Add a country, or update it when it is already there: one visit per
+   * country. A stale tab or a second device adding the same place must not
+   * leave two rows, and only the fields it actually sent may change.
+   */
+  async create(
+    userId: number,
+    createVisitDto: CreateVisitDto,
+    origin?: VisitOrigin,
+  ): Promise<Visit> {
     let countryId = createVisitDto.countryId;
 
     // If countryIso provided instead of countryId, look up the country
@@ -68,17 +83,27 @@ export class VisitsService {
       throw new BadRequestException('Either countryId or countryIso must be provided');
     }
 
+    const existing = await this.findByCountryId(userId, countryId);
+    if (existing) {
+      const { visitedAt, notes, visitType } = createVisitDto;
+      return this.update(userId, existing.id, {
+        ...(visitedAt !== undefined && { visitedAt }),
+        ...(notes !== undefined && { notes }),
+        ...(visitType !== undefined && { visitType }),
+      });
+    }
+
     const visit = this.visitRepository.create({
       userId,
       countryId,
       visitedAt: createVisitDto.visitedAt ? new Date(createVisitDto.visitedAt) : null,
       notes: createVisitDto.notes,
       visitType: createVisitDto.visitType || 'trip',
-      source: createVisitDto.source || 'manual',
-      flightJourneyId: createVisitDto.flightJourneyId || null,
+      source: origin?.source ?? 'manual',
+      flightJourneyId: origin?.flightJourneyId ?? null,
     });
 
-    const savedVisit = await this.visitRepository.save(visit);
+    const savedVisit = await this.save(userId, visit);
     return this.findOne(userId, savedVisit.id);
   }
 
@@ -117,41 +142,35 @@ export class VisitsService {
     }
 
     // Create new visit from flight
-    return this.create(userId, {
-      countryId: country.id,
-      visitedAt: journeyDate,
-      visitType,
-      source: 'flight',
-      flightJourneyId,
-    });
+    return this.create(
+      userId,
+      { countryId: country.id, visitedAt: journeyDate, visitType },
+      { source: 'flight', flightJourneyId },
+    );
   }
 
   /**
    * Set a country as this user's home country
    */
   async setHomeCountry(userId: number, countryId: number): Promise<Visit> {
-    // First, remove 'home' type from this user's existing home country
-    const existingHome = await this.visitRepository.findOne({
-      where: { visitType: 'home', userId },
-    });
-    if (existingHome) {
-      existingHome.visitType = 'trip';
-      await this.visitRepository.save(existingHome);
-    }
+    return this.create(userId, { countryId, visitType: 'home' });
+  }
 
-    // Check if country already has a visit
-    const existingVisit = await this.findByCountryId(userId, countryId);
-    if (existingVisit) {
-      existingVisit.visitType = 'home';
-      const saved = await this.visitRepository.save(existingVisit);
-      return this.findOne(userId, saved.id);
-    }
-
-    // Create new visit as home
-    return this.create(userId, {
-      countryId,
-      visitType: 'home',
-      source: 'manual',
+  /**
+   * The one way a visit is written. Someone has one home, so whichever path
+   * sets a new one turns the old one back into a visited country, together
+   * or not at all.
+   */
+  private save(userId: number, visit: Visit): Promise<Visit> {
+    return this.visitRepository.manager.transaction(async (manager) => {
+      if (visit.visitType === 'home') {
+        await manager.update(
+          Visit,
+          { userId, visitType: 'home', countryId: Not(visit.countryId) },
+          { visitType: 'trip' },
+        );
+      }
+      return manager.save(visit);
     });
   }
 
@@ -172,7 +191,7 @@ export class VisitsService {
   ): Promise<Visit> {
     const visit = await this.findOne(userId, id);
     Object.assign(visit, updateVisitDto);
-    const saved = await this.visitRepository.save(visit);
+    const saved = await this.save(userId, visit);
     return this.findOne(userId, saved.id);
   }
 

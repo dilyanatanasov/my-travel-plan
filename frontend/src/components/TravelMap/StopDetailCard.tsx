@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Airport, FlightJourney } from '../../types';
 import {
   journeyRouteLabel,
@@ -7,6 +7,7 @@ import {
 } from '../FlightMap/routeUtils';
 import { formatJourneyDate } from '../../utils/journeyDate';
 import CountryFlag from '../ui/CountryFlag';
+import MapCard, { MapCardClose } from './MapCard';
 
 interface StopDetailCardProps {
   /**
@@ -39,15 +40,11 @@ function StopDetailCard({
   onShowJourney,
   onClose,
 }: StopDetailCardProps) {
-  const cardRef = useRef<HTMLDivElement | null>(null);
   // The same rule the marker labels itself with - one definition in
   // routeUtils, so the dot and its card can never disagree.
   const stop = stopClusterAnchor(stops, visitCounts).namer;
   const merged = stops.length > 1;
   const identity = stops.map((member) => member.iataCode).join('|');
-  useEffect(() => {
-    cardRef.current?.focus({ preventScroll: true });
-  }, [identity]);
 
   const isCity = stop.id < 0;
   /*
@@ -78,15 +75,11 @@ function StopDetailCard({
   }, [journeys, identity, focus]);
 
   return (
-    <div
-      ref={cardRef}
-      tabIndex={-1}
-      role="dialog"
-      aria-label={`${stop.iataCode} details`}
-      className="map-glass rounded-2xl border shadow-xl p-4 w-full max-w-sm [max-height:min(100%,60dvh)] sm:[max-height:100%] overflow-y-auto overscroll-contain pointer-events-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
+    <MapCard
+      label={`${stop.iataCode} details`}
+      subject={identity}
+      onClose={onClose}
+      className="p-4"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -104,27 +97,7 @@ function StopDetailCard({
                 : [stop.name, stop.city].filter(Boolean).join(' · ')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="map-glass-hover flex-shrink-0 w-9 h-9 -mr-1 -mt-1 flex items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-        >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
+        <MapCardClose label="Close" onClose={onClose} />
       </div>
 
       {/* What the merged dot stands for - named, so nothing hides behind
@@ -148,7 +121,7 @@ function StopDetailCard({
                 className={`inline-flex items-baseline gap-1 px-2 py-1 rounded-lg text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
                   active
                     ? 'bg-secondary-600 text-white'
-                    : 'bg-current/10 map-glass-hover'
+                    : 'bg-ink/5 map-glass-hover'
                 }`}
               >
                 {member ? (
@@ -205,7 +178,7 @@ function StopDetailCard({
           No journeys through {focus ?? 'here'} yet.
         </p>
       )}
-    </div>
+    </MapCard>
   );
 }
 

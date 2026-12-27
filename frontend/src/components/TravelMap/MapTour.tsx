@@ -19,7 +19,7 @@ interface TourStep {
 const STEPS: TourStep[] = [
   {
     title: 'This map is the app',
-    body: 'Tap any country you’ve been to - tap again to cycle Visited → Lived → Transit → Want to go. Hold (or right-click) a country for details and dates.',
+    body: 'Tap a country you’ve been to and it’s marked Visited. Its card lets you pick Lived, Transit, Want to go or Home instead, add a date, or undo.',
     placement:
       'left-1/2 -translate-x-1/2 bottom-40 sm:bottom-28 w-[min(92vw,24rem)]',
   },

@@ -1,4 +1,11 @@
-import { IsInt, IsOptional, IsString, IsDateString, IsIn } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsDateString,
+  IsIn,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateVisitDto {
   @IsOptional()
@@ -11,21 +18,14 @@ export class CreateVisitDto {
 
   @IsOptional()
   @IsDateString()
-  visitedAt?: string;
+  visitedAt?: string | null;
 
   @IsOptional()
   @IsString()
-  notes?: string;
+  @MaxLength(5000)
+  notes?: string | null;
 
   @IsOptional()
   @IsIn(['trip', 'transit', 'home', 'wishlist', 'lived'])
   visitType?: 'trip' | 'transit' | 'home' | 'wishlist' | 'lived';
-
-  @IsOptional()
-  @IsIn(['manual', 'flight'])
-  source?: 'manual' | 'flight';
-
-  @IsOptional()
-  @IsInt()
-  flightJourneyId?: number;
 }
