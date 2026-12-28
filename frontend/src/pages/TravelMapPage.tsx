@@ -194,6 +194,8 @@ function TravelMapPage() {
     setActiveSection((current) => (current === id ? null : id));
   }, []);
 
+  const openJourneyForm = useCallback(() => setActiveSection('flights'), []);
+
   const section = activeSection ? getSection(activeSection) : null;
   const isFullView = Boolean(section?.fullView);
 
@@ -274,7 +276,10 @@ function TravelMapPage() {
               reachable by keyboard or screen reader.
             */}
             <div className={`absolute inset-0 ${isMapCovered ? 'invisible' : ''}`}>
-              <TravelMap isCovered={isMapCovered} />
+              <TravelMap
+                isCovered={isMapCovered}
+                onOpenJourneyForm={openJourneyForm}
+              />
               {/*
                 One tour instead of two hint cards (friend feedback,
                 2026-08-17): the old empty-map hint and the gesture hint
