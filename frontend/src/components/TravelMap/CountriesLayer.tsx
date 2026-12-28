@@ -2,7 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Geographies, Geography } from 'react-simple-maps';
 import { geoBounds, geoCentroid } from 'd3-geo';
 import { feature as topoFeature } from 'topojson-client';
-import { numericToAlpha3, nameToAlpha3 } from './isoCodes';
+import { geoToAlpha3 } from './isoCodes';
+import { useCountryPress } from './useCountryPress';
 import {
   getCountryColor,
   getCountryHoverColor,
@@ -14,21 +15,6 @@ import { useMapColors } from '../../theme/mapColors';
 // The loader and URL live in lib/worldAtlas so the daily puzzle can share
 // the identical world without importing react-simple-maps.
 import { loadWorldAtlas, loadWorldAtlasCoarse } from '../../lib/worldAtlas';
-
-/**
- * A feature's alpha-3, by numeric id or - for id-less features like
- * Kosovo - by name. Undefined means "no country row can ever match":
- * the shape stays plain land.
- */
-function geoToAlpha3(geo: {
-  id?: string;
-  properties?: { name?: string };
-}): string | undefined {
-  const byId = numericToAlpha3[String(parseInt(geo.id ?? '', 10))];
-  if (byId) return byId;
-  const name = geo.properties?.name;
-  return name ? nameToAlpha3[name] : undefined;
-}
 
 const RADIANS = Math.PI / 180;
 
@@ -184,23 +170,7 @@ function CountriesLayer({
   // Reported once per geography load, not once per render.
   const reportedRef = useRef(false);
 
-  /*
-    Long-press plumbing.
-
-    A hold has to cancel if the finger moves, or every pan of the map would
-    fire it. The timer is also cleared on pointerup, and a fired press
-    swallows the click that follows it so the tap handler does not run too.
-  */
-  const pressTimerRef = useRef<number | null>(null);
-  const pressFiredRef = useRef(false);
-  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
-
-  const cancelPress = () => {
-    if (pressTimerRef.current !== null) {
-      window.clearTimeout(pressTimerRef.current);
-      pressTimerRef.current = null;
-    }
-  };
+  const press = useCountryPress({ onCountryClick, onCountryLongPress });
 
   const [geography, setGeography] = useState<unknown>(null);
   useEffect(() => {
@@ -501,51 +471,14 @@ function CountriesLayer({
               /* The tap chooser reads the country under an ambiguous tap
                  via elementsFromPoint (2026-08-18). */
               data-country-iso={isoCode ?? undefined}
-              onClick={() => {
-                // The hold already acted; do not also treat it as a tap.
-                if (pressFiredRef.current) {
-                  pressFiredRef.current = false;
-                  return;
-                }
-                if (clickable && isoCode) onCountryClick?.(isoCode);
-              }}
-              onPointerDown={(event) => {
-                if (!onCountryLongPress || !isoCode) return;
-                pressFiredRef.current = false;
-                pressOriginRef.current = { x: event.clientX, y: event.clientY };
-                cancelPress();
-                // 500ms: long enough not to fire on a slow tap, short enough
-                // not to feel like the app has hung.
-                pressTimerRef.current = window.setTimeout(() => {
-                  pressFiredRef.current = true;
-                  onCountryLongPress(isoCode);
-                }, 500);
-              }}
-              onPointerMove={(event) => {
-                const origin = pressOriginRef.current;
-                if (!origin) return;
-                const moved = Math.hypot(
-                  event.clientX - origin.x,
-                  event.clientY - origin.y
-                );
-                // Same slop as the tap guard: a hold that drifts is a pan.
-                if (moved > 14) cancelPress();
-              }}
-              onPointerUp={cancelPress}
-              onPointerLeave={cancelPress}
-              /*
-                Desktop mirror of the mobile long-press (friend feedback,
-                2026-08-17): right-click opens the country card instead of
-                the browser menu. pressFired stops the click that some
-                browsers deliver after contextmenu from also cycling.
-              */
-              onContextMenu={(event) => {
-                if (!onCountryLongPress || !isoCode || !clickable) return;
-                event.preventDefault();
-                cancelPress();
-                pressFiredRef.current = true;
-                onCountryLongPress(isoCode);
-              }}
+              onClick={() => press.click(isoCode, clickable)}
+              onPointerDown={(event) => press.down(event, isoCode)}
+              onPointerMove={press.move}
+              onPointerUp={press.cancel}
+              onPointerLeave={press.cancel}
+              onContextMenu={(event) =>
+                press.contextMenu(event, isoCode, clickable)
+              }
               onMouseEnter={(event) =>
                 onCountryHover?.(geo.properties?.name ?? null, event)
               }

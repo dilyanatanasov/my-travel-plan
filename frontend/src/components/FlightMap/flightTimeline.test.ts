@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFlightTimeline } from './flightTimeline';
+import { buildFlightTimeline, delayTrail } from './flightTimeline';
 import {
   legFlightSeconds,
   STOP_PAUSE_SECONDS,
@@ -137,5 +137,62 @@ describe('buildFlightTimeline', () => {
       expect(timeline.motionKeyPoints).not.toContain('NaN');
       expect(last(timeline.motionKeyPoints)).toBe('1');
     });
+  });
+
+  describe('a flight eases, the ground does not', () => {
+    const legs = [
+      { screenLen: 120, groundLen: 100, distanceKm: 1000, airborne: true },
+      { screenLen: 50, distanceKm: 400 },
+    ];
+    const timeline = buildFlightTimeline(legs, { legDurationSeconds: 1 });
+    const points = nums(timeline.motionKeyPoints);
+    const times = nums(timeline.motionKeyTimes);
+
+    it('takes the same time as before', () => {
+      expect(timeline.totalSeconds).toBeCloseTo(
+        legFlightSeconds(1000) + legFlightSeconds(400) + STOP_PAUSE_SECONDS,
+        10,
+      );
+    });
+
+    it('leaves and lands slowly, and is fastest halfway', () => {
+      const speed = (i: number) =>
+        (points[i] - points[i - 1]) / (times[i] - times[i - 1]);
+      expect(speed(1)).toBeLessThan(speed(6) / 2);
+      expect(speed(12)).toBeLessThan(speed(6) / 2);
+    });
+
+    it('keeps position, shadow and clock in lockstep', () => {
+      const shadow = nums(timeline.shadowKeyPoints);
+      expect(shadow).toHaveLength(points.length);
+      expect(times).toHaveLength(points.length);
+      expectMonotonic(points);
+      expectMonotonic(shadow);
+      expectMonotonic(times);
+      expect(shadow[12]).toBeCloseTo(100 / 150, 3);
+      expect(last(timeline.shadowKeyPoints)).toBe('1');
+    });
+  });
+
+  it('parks at the destination for the hold before looping', () => {
+    const timeline = buildFlightTimeline([{ screenLen: 10, distanceKm: 500 }], {
+      ambientLegSeconds: 9,
+      holdSeconds: 1,
+    });
+    expect(timeline.totalSeconds).toBe(10);
+    expect(timeline.motionKeyPoints).toBe('0;1.0000;1');
+    expect(timeline.motionKeyTimes).toBe('0;0.9000;1');
+  });
+});
+
+describe('delayTrail', () => {
+  it('runs behind and still ends exactly on the clock', () => {
+    const trail = delayTrail('1;0', '0;1', 0.25);
+    expect(trail.keyTimes).toBe('0;0.2500;1');
+    expect(trail.values).toBe('1.0000;1.0000;0.2500');
+  });
+
+  it('is the original when there is no delay', () => {
+    expect(delayTrail('1;0', '0;1', 0)).toEqual({ values: '1;0', keyTimes: '0;1' });
   });
 });

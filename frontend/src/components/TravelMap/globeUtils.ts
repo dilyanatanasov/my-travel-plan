@@ -2,6 +2,7 @@ import { geoDistance, geoInterpolate } from 'd3-geo';
 import type { FlightJourney, TravelMode } from '../../types';
 import { legFlightSeconds, STOP_PAUSE_SECONDS } from './useJourneyReplay';
 import { legEndpoints, legMode } from '../FlightMap/routeUtils';
+import { flightEase, isAirborne } from '../FlightMap/flightMotion';
 import {
   modeMedium,
   terrainWaypointsSync,
@@ -95,7 +96,7 @@ export function isOnVisibleSide(
   return geoDistance(point, center) < Math.PI / 2 - 0.01;
 }
 
-interface TimelineSegment {
+export interface TimelineSegment {
   from: [number, number];
   to: [number, number];
   interpolate: (t: number) => [number, number];
@@ -111,6 +112,8 @@ interface TimelineSegment {
       crossing - the globe's version of the flat replay's per-leg
       framing (owner, 2026-08-18). */
   zoomTarget: number;
+  /** Cruise height as a share of the globe's radius; 0 on the ground. */
+  peak: number;
 }
 
 export interface JourneyTimeline {
@@ -189,6 +192,9 @@ export function buildJourneyTimeline(
       pauseEndS: t + flight + (isLast ? 0 : STOP_PAUSE_SECONDS),
       mode: legMode(leg),
       zoomTarget: zoomForLegDeg(legDeg),
+      peak: isAirborne(legMode(leg))
+        ? Math.min(geoDistance(from, to) * 0.27, 0.3)
+        : 0,
     });
     t = segments[segments.length - 1].pauseEndS;
     maxLegDeg = Math.max(maxLegDeg, legDeg);
@@ -218,6 +224,11 @@ export interface PlaneFrame {
   mode: TravelMode;
   /** The current leg's own camera zoom - the globe swoops per leg. */
   zoomTarget: number;
+  /** Which leg, and how far along it (0-1, already eased). */
+  legIndex: number;
+  flown: number;
+  /** Seconds since each leg landed; negative while it has not. */
+  sinceLanding: number[];
 }
 
 /** Points per leg for the contrail. Coarse is fine — geoPath resamples. */
@@ -248,22 +259,27 @@ export function samplePlaneFrame(
   const { segments } = timeline;
   const trail: [number, number][] = [];
   const last = segments[segments.length - 1];
+  const sinceLanding = segments.map((seg) => t - seg.endS);
 
-  for (const seg of segments) {
+  for (const [legIndex, seg] of segments.entries()) {
     if (t < seg.endS) {
       // Under way on this leg. Every vehicle swells to cruise size
       // mid-leg - the "altitude" is a visibility device, and a train
       // held at ground size was invisible (owner, 2026-08-18).
-      const f = Math.max(0, (t - seg.startS) / (seg.endS - seg.startS));
+      const clock = Math.max(0, (t - seg.startS) / (seg.endS - seg.startS));
+      const f = isAirborne(seg.mode) ? flightEase(clock) : clock;
       sampleArc(seg.interpolate, f, trail);
       return {
         position: seg.interpolate(f),
         ahead: seg.interpolate(Math.min(f + 0.01, 1.001)),
-        altitude: altitudeAt(f),
+        altitude: altitudeAt(clock),
         trail,
         done: false,
         mode: seg.mode,
         zoomTarget: seg.zoomTarget,
+        legIndex,
+        flown: f,
+        sinceLanding,
       };
     }
     sampleArc(seg.interpolate, 1, trail);
@@ -272,8 +288,7 @@ export function samplePlaneFrame(
       // pause the camera starts breathing toward the NEXT leg's
       // framing, so the glide lands as the vehicle departs - the
       // flat replay's mid-pause re-aim, spherical edition.
-      const index = segments.indexOf(seg);
-      const next = segments[index + 1];
+      const next = segments[legIndex + 1];
       const midPause = seg.endS + (seg.pauseEndS - seg.endS) / 2;
       return {
         position: seg.to,
@@ -283,6 +298,9 @@ export function samplePlaneFrame(
         done: false,
         mode: seg.mode,
         zoomTarget: next && t >= midPause ? next.zoomTarget : seg.zoomTarget,
+        legIndex,
+        flown: 1,
+        sinceLanding,
       };
     }
   }
@@ -296,6 +314,9 @@ export function samplePlaneFrame(
     done: t >= timeline.totalS,
     mode: last.mode,
     zoomTarget: last.zoomTarget,
+    legIndex: segments.length - 1,
+    flown: 1,
+    sinceLanding,
   };
 }
 
@@ -330,6 +351,50 @@ export function chaseCamera(
     zoom: camera.zoom + (zoomTarget - camera.zoom) * alpha,
   };
 }
+
+export interface GlobeStage {
+  /** Screen centre and radius of the planet. */
+  x: number;
+  y: number;
+  radius: number;
+  /** Where the camera looks, [lon, lat]. */
+  center: [number, number];
+}
+
+/** How far a climb leans up the screen; straight down it would not show. */
+const CLIMB_LEAN = 0.7;
+
+/**
+ * Place a point that may be above the ground.
+ *
+ * d3's projection only knows the surface. This is the same orthographic view
+ * with a height, plus a slight lean so a plane right under the camera still
+ * visibly leaves its shadow. `seen` is false once the planet is in the way.
+ */
+export function placeOnGlobe(
+  stage: GlobeStage,
+  [lon, lat]: [number, number],
+  height = 0,
+): { x: number; y: number; seen: boolean } {
+  const l = (lon - stage.center[0]) / DEG;
+  const p = lat / DEG;
+  const p0 = stage.center[1] / DEG;
+  const x = Math.cos(p) * Math.sin(l);
+  const y =
+    Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l);
+  const z =
+    Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
+  const up = 1 + height;
+  return {
+    x: stage.x + stage.radius * x * up,
+    y: stage.y - stage.radius * (y * up + height * CLIMB_LEAN),
+    seen: z > 0 || Math.hypot(x, y) * up > 1,
+  };
+}
+
+/** Height along a leg, zero at both airports. */
+export const heightAt = (segment: TimelineSegment, f: number): number =>
+  segment.peak * Math.sin(Math.PI * Math.max(0, Math.min(1, f)));
 
 export interface GlobeFraming {
   center: [number, number];
