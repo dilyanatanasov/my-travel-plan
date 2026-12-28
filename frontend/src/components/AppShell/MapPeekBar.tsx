@@ -5,6 +5,8 @@ interface MapPeekBarProps {
   journeys: number;
   /** Kilometres by land & sea - 0 hides the stat. */
   overlandKm: number;
+  /** Over the globe it is part of the sky, with Add flight beside it. */
+  onGlobe: boolean;
   onOpenOverview: () => void;
 }
 
@@ -22,8 +24,31 @@ function MapPeekBar({
   worldPercent,
   journeys,
   overlandKm,
+  onGlobe,
   onOpenOverview,
 }: MapPeekBarProps) {
+  if (onGlobe) {
+    return (
+      <button
+        type="button"
+        onClick={onOpenOverview}
+        className="lg:hidden absolute inset-x-0 bottom-0 z-10 pt-10 pb-3 pl-5 pr-40 text-left
+          bg-gradient-to-t from-[#08262a] via-[#08262a]/90 to-transparent text-[#fdf3e3]
+          focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ffd23f]"
+      >
+        <span className="block font-display text-[1.75rem] leading-none whitespace-nowrap">
+          {countriesVisited} {countriesVisited === 1 ? 'country' : 'countries'}
+        </span>
+        <span className="block text-sm leading-5 mt-1 text-[#cfe0d9]">
+          {worldPercent}% of the world
+          {journeys > 0 && `, ${journeys} ${journeys === 1 ? 'journey' : 'journeys'}`}
+          {overlandKm > 0 &&
+            `, ${Math.round(overlandKm).toLocaleString()} km by land and sea`}
+        </span>
+        <span className="sr-only">Open overview</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"

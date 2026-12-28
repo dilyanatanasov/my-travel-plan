@@ -1,14 +1,10 @@
+import { bestView } from '../../../components/TravelMap/globeUtils';
 import {
-  geoArea,
-  geoAzimuthalEqualArea,
-  geoCentroid,
   geoDistance,
   geoPath,
 } from 'd3-geo';
-import type { Feature, MultiPolygon, Polygon } from 'geojson';
 import { tripDestination } from './buildStory';
 import {
-  bestView,
   body,
   clamp,
   CREAM,
@@ -19,6 +15,7 @@ import {
   drawRoute,
   drawText,
   drawTraveller,
+  fitCountry,
   formatKm,
   INK_TEAL,
   lift,
@@ -27,6 +24,7 @@ import {
   lonLat,
   MIST,
   placeKey,
+  PLUM_GLOBE,
   prepareRoutes,
   routeOf,
   skyGradient,
@@ -35,7 +33,6 @@ import {
   uniquePlaces,
   uniqueRoutes,
   type Camera,
-  type GlobePalette,
   type StudioWorld,
 } from './painter';
 import {
@@ -193,27 +190,6 @@ function contrails(sheet: Sheet, story: ShareStory) {
 
 /* ---------- Collection: countries as shapes ---------- */
 
-/**
- * The part of a country people would recognise. Without this, one far
- * island (the Canaries, French Guiana) shrinks the mainland to a speck.
- */
-function mainland(shape: Feature): Polygon | MultiPolygon {
-  const geometry = shape.geometry as Polygon | MultiPolygon;
-  if (geometry.type !== 'MultiPolygon') return geometry;
-  const parts = geometry.coordinates
-    .map((coordinates): Polygon => ({ type: 'Polygon', coordinates }))
-    .map((part) => ({ part, area: geoArea(part) }))
-    .sort((a, b) => b.area - a.area);
-  const heart = geoCentroid(parts[0].part);
-  const reach = 0.14 + Math.sqrt(parts[0].area) * 0.3;
-  return {
-    type: 'MultiPolygon',
-    coordinates: parts
-      .filter(({ part }) => geoDistance(geoCentroid(part), heart) < reach)
-      .map(({ part }) => part.coordinates),
-  };
-}
-
 function collection(sheet: Sheet, story: ShareStory) {
   const { g, W, H, top, foot, world } = sheet;
   g.fillStyle = '#e8552d';
@@ -251,19 +227,12 @@ function collection(sheet: Sheet, story: ShareStory) {
     g.fillStyle = inks[(i + row) % 3];
     const found = world.fine.find((c) => c.iso3 === iso3);
     if (found) {
-      const shape = mainland(found.feature);
-      const [lon, lat] = geoCentroid(shape);
-      // Malta drawn as big as France is only its map's straight edges.
-      const inset = geoArea(shape) < 3e-5 ? cw * 0.22 : 0;
-      const projection = geoAzimuthalEqualArea()
-        .rotate([-lon, -lat])
-        .fitExtent(
-          [
-            [x + gap + inset, y + gap * 0.4 + inset],
-            [x + cw - gap - inset, boxBottom - inset],
-          ],
-          shape,
-        );
+      const { shape, projection } = fitCountry(found.feature, {
+        x: x + gap,
+        y: y + gap * 0.4,
+        w: cw - gap * 2,
+        h: boxBottom - y - gap * 0.4,
+      });
       g.beginPath();
       geoPath(projection, g)(shape);
       g.fill();
@@ -349,15 +318,6 @@ function departures(sheet: Sheet, story: ShareStory) {
 }
 
 /* ---------- One trip ---------- */
-
-const PLUM_GLOBE: GlobePalette = {
-  sea: '#7a2f4f',
-  land: '#a8486a',
-  line: '#8f3a5b',
-  visited: '#ffd9a0',
-  shade: 'rgba(50,8,34,.45)',
-  lineWidth: 1.4,
-};
 
 function oneTrip(sheet: Sheet, story: ShareStory) {
   const { g, W, H, top, world } = sheet;

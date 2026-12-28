@@ -370,6 +370,11 @@ select option {
     rather than as another panel.
   */
   /* Light theme: pale glass over a pale map. */
+  /* The sky behind the teal planet: the globe, and the count over it. */
+  .bg-globe-sky {
+    background-image: linear-gradient(#0b3133, #1c6a68);
+  }
+
   .map-glass {
     /* 0.85, not 0.72: text on this panel composites against the map showing
        through, and muted ink measured 3.27:1 against a mid-tone map. */
@@ -386,6 +391,11 @@ select option {
 
   .map-glass-muted {
     color: rgb(var(--color-ink-muted));
+  }
+
+  /* Over the teal sky a see-through panel turns grey. */
+  .bg-globe-sky .map-glass {
+    background-color: rgb(var(--color-surface) / 0.96);
   }
 
   /* Dark theme: the map is near-black, so white cards would read as holes

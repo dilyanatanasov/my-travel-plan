@@ -11,8 +11,9 @@ import {
 import { PLANE_PATH, VEHICLE_INK, HALO_COLOR } from '../../lib/planeSprite';
 import { useMapColors } from '../../theme/mapColors';
 import {
-  cameraCenter,
+  arcPath,
   heightAt,
+  stageOf,
   placeOnGlobe,
   type GlobeStage,
   type JourneyTimeline,
@@ -27,33 +28,13 @@ interface GlobeJourneyProps {
   sizeScale?: number;
 }
 
-const STEPS = 40;
-
-/** A stretch of a leg as an SVG path, broken where the planet hides it. */
-function legPath(
+const legPath = (
   stage: GlobeStage,
   segment: TimelineSegment,
   from: number,
   to: number,
   raised: boolean,
-): string {
-  let d = '';
-  let drawing = false;
-  const steps = Math.max(2, Math.ceil(STEPS * (to - from)));
-  for (let i = 0; i <= steps; i++) {
-    const f = from + ((to - from) * i) / steps;
-    const point = placeOnGlobe(
-      stage,
-      segment.interpolate(f),
-      raised ? heightAt(segment, f) : 0,
-    );
-    if (point.seen) {
-      d += `${drawing ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-    }
-    drawing = point.seen;
-  }
-  return d;
-}
+) => arcPath(stage, segment.interpolate, raised ? segment.peak : 0, from, to);
 
 /**
  * One journey as seen from space: arcs that leave the ground, their shadow on
@@ -68,14 +49,7 @@ function legPath(
 function GlobeJourney({ timeline, plane, sizeScale = 1 }: GlobeJourneyProps) {
   const { map: colors } = useMapColors();
   const { projection } = useMapContext();
-  const rotate = projection.rotate ? projection.rotate() : [0, 0, 0];
-  const translate = projection.translate?.() ?? [0, 0];
-  const stage: GlobeStage = {
-    x: translate[0],
-    y: translate[1],
-    radius: projection.scale?.() ?? 1,
-    center: cameraCenter([rotate[0], rotate[1]]),
-  };
+  const stage = stageOf(projection);
   const width = 2.4 * sizeScale;
 
   let vehicle = null;

@@ -66,7 +66,7 @@ function MobileTabBar({ activeSection, onSelect }: MobileTabBarProps) {
               <span
                 className={`flex flex-col items-center justify-center gap-0.5 w-full mx-0.5 px-0.5 py-1.5 rounded-xl transition-colors ${
                   isActive
-                    ? 'bg-brand-50 text-brand-700'
+                    ? 'bg-secondary-600 text-white'
                     : 'text-ink-subtle group-hover:text-ink-muted'
                 }`}
               >

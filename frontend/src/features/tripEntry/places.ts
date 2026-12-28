@@ -7,7 +7,9 @@ import { MAJOR_AIRPORTS } from './majorAirports';
  * The city people mean, not the suburb the runway is in: the airports table
  * has Milan's airport in Ferno, and Paris as "Paris (Orly, Val-de-Marne)".
  */
-export function placeName(airport: Airport): string {
+export function placeName(
+  airport: Pick<Airport, 'iataCode' | 'city' | 'name'>,
+): string {
   const known = cityByCode.get(airport.iataCode);
   if (known) return known;
   const city = airport.city?.split(/\s*[(/,]/)[0].trim();

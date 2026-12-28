@@ -103,14 +103,14 @@ function GlobeSurfaceCanvas({
     const skin: GlobeSkin = {
       ocean: colors.ocean,
       graticule: colors.countryBorder,
-      graticuleOpacity: 0.16,
-      limb: colors.countryBorder,
-      glow: theme === 'dark' ? '#96e2d6' : '#1f6f6b',
-      glowOpacity: theme === 'dark' ? 0.34 : 0.3,
-      shade: theme === 'dark' ? 0.3 : 0.16,
+      graticuleOpacity: 0.1,
+      limb: '#96e2d6',
+      glow: '#96e2d6',
+      glowOpacity: 0.38,
+      shade: 0.34,
     };
     surface.setSkin(skin);
-  }, [geometry, colors, theme]);
+  }, [geometry, colors]);
 
   useLayoutEffect(() => {
     const surface = surfaceRef.current;

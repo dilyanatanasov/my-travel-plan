@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { VISIT_TYPE_LABELS } from '../features/visits/visitTypes';
 import type { VisitType } from '../types';
 import { useTheme, type ResolvedTheme } from '../features/theme/ThemeContext';
@@ -53,6 +54,11 @@ export interface MapPalette {
   routeLand: string;
   routeSea: string;
   routeHighlight: string;
+  /**
+   * Dark edge under flown routes, for maps where the line crosses both dark
+   * sea and pale land. Unset where one colour already reads on both.
+   */
+  routeCasing?: string;
   /**
    * Outline around the replay aircraft. Was the ocean colour, which on the
    * light map is cream-on-cream — invisible exactly where the dark glyph
@@ -169,6 +175,35 @@ const LIGHT_PRESSED: MapStatePalette = {
   land: '#c0b6a5',
 };
 
+/**
+ * The globe is one picture in both themes: a teal planet with pale land, the
+ * same one the share posters draw. Status hues match the flat light map.
+ */
+const GLOBE: MapPalette = {
+  ...LIGHT,
+  ocean: '#17595a',
+  land: '#f2e2c6',
+  countryBorder: '#cdb893',
+  visited: '#ee8048',
+  route: '#fff6e6',
+  routeCasing: '#1d3b3a',
+  routeLand: '#2a7a75',
+  routeSea: '#bfe3f2',
+  routeHighlight: '#fff6e6',
+  planeOutline: '#0f3d3e',
+  selected: '#e8552d',
+  selectedGlow: '#fff6e6',
+  airportFill: '#0f3d3e',
+  airportRing: '#fff6e6',
+  label: '#fffaf0',
+};
+
+const GLOBE_HOVER: MapStatePalette = {
+  ...LIGHT_HOVER,
+  visited: '#d9682f',
+  land: '#e4d0ab',
+};
+
 export interface MapColors {
   map: MapPalette;
   hover: MapStatePalette;
@@ -177,12 +212,15 @@ export interface MapColors {
   legend: { type: VisitType; label: string; color: string }[];
 }
 
-export function getMapColors(theme: ResolvedTheme): MapColors {
-  const map = theme === 'dark' ? DARK : LIGHT;
+function toMapColors(
+  map: MapPalette,
+  hover: MapStatePalette,
+  pressed: MapStatePalette,
+): MapColors {
   return {
     map,
-    hover: theme === 'dark' ? DARK_HOVER : LIGHT_HOVER,
-    pressed: theme === 'dark' ? DARK_PRESSED : LIGHT_PRESSED,
+    hover,
+    pressed,
     legend: (
       [
         ['home', map.home],
@@ -195,8 +233,23 @@ export function getMapColors(theme: ResolvedTheme): MapColors {
   };
 }
 
+const BY_THEME: Record<ResolvedTheme, MapColors> = {
+  light: toMapColors(LIGHT, LIGHT_HOVER, LIGHT_PRESSED),
+  dark: toMapColors(DARK, DARK_HOVER, DARK_PRESSED),
+};
+
+export function getMapColors(theme: ResolvedTheme): MapColors {
+  return BY_THEME[theme];
+}
+
+export const GLOBE_COLORS: MapColors = toMapColors(GLOBE, GLOBE_HOVER, LIGHT_PRESSED);
+
+/** Set around the globe, so every layer drawn on it takes the globe's colours. */
+export const MapColorsOverride = createContext<MapColors | null>(null);
+
 /** Map colours for the active theme. Re-renders consumers when it changes. */
 export function useMapColors(): MapColors {
   const { resolved } = useTheme();
-  return getMapColors(resolved);
+  const override = useContext(MapColorsOverride);
+  return override ?? getMapColors(resolved);
 }

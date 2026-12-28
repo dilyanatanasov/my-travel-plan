@@ -1,4 +1,6 @@
 import {
+  geoArea,
+  geoAzimuthalEqualArea,
   geoCentroid,
   geoDistance,
   geoInterpolate,
@@ -8,7 +10,7 @@ import {
 } from 'd3-geo';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
-import type { Feature, FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import {
   fallbackCentroids,
   nameToAlpha3,
@@ -196,6 +198,15 @@ export const TEAL_GLOBE: GlobePalette = {
   glow: '150,226,214',
   lineWidth: 1.6,
 };
+/** Trips: a warm planet under a peach sky. */
+export const PLUM_GLOBE: GlobePalette = {
+  sea: '#7a2f4f',
+  land: '#a8486a',
+  line: '#8f3a5b',
+  visited: '#ffd9a0',
+  shade: 'rgba(50,8,34,.45)',
+  lineWidth: 1.4,
+};
 export const TEAL_SKY = ['#0b3133', '#1c6a68'] as const;
 export const INK_TEAL = '#0f3d3e';
 export const CREAM = '#fffaf0';
@@ -358,6 +369,50 @@ export function drawGlobe(
   disc();
   g.fillStyle = shade;
   g.fill();
+}
+
+/* ---------- One country as a shape ---------- */
+
+/**
+ * The part of a country people would recognise. Without this, one far
+ * island (the Canaries, French Guiana) shrinks the mainland to a speck.
+ */
+function mainland(shape: Feature): Polygon | MultiPolygon {
+  const geometry = shape.geometry as Polygon | MultiPolygon;
+  if (geometry.type !== 'MultiPolygon') return geometry;
+  const parts = geometry.coordinates
+    .map((coordinates): Polygon => ({ type: 'Polygon', coordinates }))
+    .map((part) => ({ part, area: geoArea(part) }))
+    .sort((a, b) => b.area - a.area);
+  const heart = geoCentroid(parts[0].part);
+  const reach = 0.14 + Math.sqrt(parts[0].area) * 0.3;
+  return {
+    type: 'MultiPolygon',
+    coordinates: parts
+      .filter(({ part }) => geoDistance(geoCentroid(part), heart) < reach)
+      .map(({ part }) => part.coordinates),
+  };
+}
+
+/** That shape and the projection that sets it in a box. */
+export function fitCountry(
+  feature: Feature,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+) {
+  const shape = mainland(feature);
+  const [lon, lat] = geoCentroid(shape);
+  // Malta drawn as big as France is only its map's straight edges.
+  const inset = geoArea(shape) < 3e-5 ? w * 0.22 : 0;
+  const projection = geoAzimuthalEqualArea()
+    .rotate([-lon, -lat])
+    .fitExtent(
+      [
+        [x + inset, y + inset],
+        [x + w - inset, y + h - inset],
+      ],
+      shape,
+    );
+  return { shape, projection };
 }
 
 /* ---------- Routes ---------- */
@@ -560,28 +615,4 @@ export function uniquePlaces(legs: StoryLeg[]): StoryPlace[] {
     for (const p of [leg.from, leg.to]) places.set(placeKey(p), p);
   }
   return [...places.values()];
-}
-
-/**
- * The side of the planet that shows the most of these points. Tried on a
- * grid rather than averaged: an average of Lisbon and Auckland is nowhere,
- * and longitudes cannot be averaged across the date line at all.
- */
-export function bestView(points: LonLatTuple[]): { lon: number; lat: number } {
-  let best = { lon: 15, lat: 25 };
-  let bestScore = -Infinity;
-  for (let lat = -40; lat <= 60; lat += 10) {
-    for (let lon = -180; lon < 180; lon += 10) {
-      let score = 0;
-      for (const point of points) {
-        const up = Math.cos(geoDistance(point, [lon, lat]));
-        score += up > 0.12 ? 1 + up : 0;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = { lon, lat };
-      }
-    }
-  }
-  return points.length ? best : { lon: 15, lat: 25 };
 }

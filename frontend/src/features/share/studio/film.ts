@@ -1,7 +1,7 @@
+import { bestView } from '../../../components/TravelMap/globeUtils';
 import { geoDistance } from 'd3-geo';
 import { tripDestination } from './buildStory';
 import {
-  bestView,
   body,
   clamp,
   CREAM,

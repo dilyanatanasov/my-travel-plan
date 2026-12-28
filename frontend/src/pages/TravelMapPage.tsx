@@ -59,6 +59,7 @@ function TravelMapPage() {
   // so the first thing you see is your map.
   const [activeSection, setActiveSection] = useState<SectionId | null>(null);
   const isDesktop = useIsDesktop();
+  const [isGlobe, setIsGlobe] = useState(false);
 
   /*
     The header logo links to '/', but sections are shell state, not routes -
@@ -279,6 +280,7 @@ function TravelMapPage() {
               <TravelMap
                 isCovered={isMapCovered}
                 onOpenJourneyForm={openJourneyForm}
+                onGlobeModeChange={setIsGlobe}
               />
               {/*
                 One tour instead of two hint cards (friend feedback,
@@ -292,6 +294,7 @@ function TravelMapPage() {
                 worldPercent={overviewStats.worldPercent}
                 journeys={flightSummary?.totalJourneys ?? 0}
                 overlandKm={flightSummary?.overlandDistanceKm ?? 0}
+                onGlobe={isGlobe}
                 onOpenOverview={() => setActiveSection('overview')}
               />
             </div>
@@ -303,6 +306,19 @@ function TravelMapPage() {
                 key={activeSection}
                 className="absolute inset-0 overflow-y-auto overscroll-contain bg-canvas"
               >
+                {section?.poster ? (
+                  <div className="relative min-h-full">
+                    <h2 className="sr-only">{section.label}</h2>
+                    {sectionBody}
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection(null)}
+                      className="absolute top-4 right-4 z-10 min-h-11 px-4 rounded-full text-sm font-semibold bg-[#fdf3e3] text-[#201e1d] hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#ffd23f]"
+                    >
+                      Back to map
+                    </button>
+                  </div>
+                ) : (
                 <div className="max-w-5xl mx-auto p-4 sm:p-6">
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <h2 className="font-display font-normal text-2xl text-ink">
@@ -318,6 +334,7 @@ function TravelMapPage() {
                   </div>
                   {sectionBody}
                 </div>
+                )}
               </div>
             )}
           </div>
@@ -329,6 +346,7 @@ function TravelMapPage() {
               title={section.label}
               isOpen
               onClose={() => setActiveSection(null)}
+              flush={section.poster}
             >
               {sectionBody}
             </SectionPanel>

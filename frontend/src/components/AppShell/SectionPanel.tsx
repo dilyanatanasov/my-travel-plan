@@ -12,10 +12,12 @@ interface SectionPanelProps {
    * controls anyway.
    */
   variant: 'dock';
+  /** No padding: the content is colour from edge to edge. */
+  flush?: boolean;
 }
 
 /** Section content docked beside the map on large screens. */
-function SectionPanel({ title, isOpen, onClose, children }: SectionPanelProps) {
+function SectionPanel({ title, isOpen, onClose, children, flush = false }: SectionPanelProps) {
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -73,7 +75,9 @@ function SectionPanel({ title, isOpen, onClose, children }: SectionPanelProps) {
         tabIndex={0}
         role="group"
         aria-label={`${title} content`}
-        className="flex-1 min-h-0 overflow-y-auto p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+        className={`flex-1 min-h-0 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 ${
+          flush ? '' : 'p-5'
+        }`}
       >
         {children}
       </div>

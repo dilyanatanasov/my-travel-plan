@@ -24,7 +24,7 @@ export function MapLegendList({ showFlights }: { showFlights: boolean }) {
       {legend.map((entry) => (
         <li key={entry.label} className="flex items-center gap-1.5">
           <span
-            className="w-3 h-3 rounded flex-shrink-0"
+            className="w-3 h-3 rounded flex-shrink-0 ring-1 ring-ink/25"
             style={{ backgroundColor: entry.color }}
             aria-hidden="true"
           />
@@ -39,7 +39,10 @@ export function MapLegendList({ showFlights }: { showFlights: boolean }) {
           <li className="flex items-center gap-1.5">
             <span
               className="w-5 h-0.5 rounded flex-shrink-0"
-              style={{ backgroundColor: colors.route }}
+              style={{
+                backgroundColor: colors.route,
+                boxShadow: colors.routeCasing && `0 0 0 1.5px ${colors.routeCasing}`,
+              }}
               aria-hidden="true"
             />
             <span className="map-glass-muted">Air</span>

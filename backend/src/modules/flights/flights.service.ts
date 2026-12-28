@@ -38,7 +38,13 @@ export class FlightsService {
       relations: ['legs', 'legs.departureAirport', 'legs.arrivalAirport'],
       // sortIndex breaks same-date ties (user-controlled, ASC = plays
       // first); it is unique per user's rows, so createdAt is not needed.
-      order: { journeyDate: 'DESC', sortIndex: 'ASC' },
+      // Legs too: joined rows have no order of their own, and an edited
+      // trip came back shuffled.
+      order: {
+        journeyDate: 'DESC',
+        sortIndex: 'ASC',
+        legs: { legOrder: 'ASC' },
+      },
     });
   }
 
@@ -46,6 +52,7 @@ export class FlightsService {
     const journey = await this.journeyRepository.findOne({
       where: { id, userId },
       relations: ['legs', 'legs.departureAirport', 'legs.arrivalAirport'],
+      order: { legs: { legOrder: 'ASC' } },
     });
     if (!journey) {
       // 404 rather than 403 - do not confirm that another user's row exists.

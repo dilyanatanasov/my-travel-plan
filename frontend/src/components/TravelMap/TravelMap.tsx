@@ -108,9 +108,15 @@ interface TravelMapProps {
   isCovered?: boolean;
   /** Opens the full journey form, for what adding on the map leaves out. */
   onOpenJourneyForm?: () => void;
+  /** The page around the map dresses its footer to match. */
+  onGlobeModeChange?: (on: boolean) => void;
 }
 
-function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
+function TravelMap({
+  isCovered = false,
+  onOpenJourneyForm,
+  onGlobeModeChange,
+}: TravelMapProps) {
   // Data queries
   const { data: visits = [] } = useGetVisitsQuery();
   const { data: countries = [] } = useGetCountriesQuery();
@@ -136,6 +142,7 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
     // Which mode, never what it shows.
     track('map_interact', { kind: on ? 'globe-on' : 'globe-off' });
   }, []);
+  useEffect(() => onGlobeModeChange?.(globeMode), [globeMode, onGlobeModeChange]);
   const [filters, setFilters] = useState<FlightFilters>(DEFAULT_FILTERS);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
 
@@ -890,6 +897,19 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
     handleSearchFrame,
   ]);
 
+  // On the globe the planet moves up instead, into the space the sheet leaves.
+  const [aboveSheet, setAboveSheet] = useState<number | null>(null);
+  useEffect(() => {
+    const sheet = entryFormRef.current?.offsetParent;
+    if (!globeMode || !entry.isOpen || !isNarrow || !(sheet instanceof HTMLElement)) {
+      setAboveSheet(null);
+      return;
+    }
+    const observer = new ResizeObserver(() => setAboveSheet(sheet.offsetTop));
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [globeMode, entry.isOpen, isNarrow]);
+
   const showJourney = (journeyId: number) => {
     const journey = flights.find((f) => f.id === journeyId);
     if (journey) selectJourney(journey);
@@ -963,6 +983,7 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
   );
   const addFlightButton = !entry.isOpen && !replay.isActive && (
     <AddFlightButton
+      onGlobe={globeMode}
       yieldOnMobile={Boolean(
         countryCard || openStop || selectedJourney || isPhonePanelOpen,
       )}
@@ -999,8 +1020,7 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
           onError={() => setGlobeMode(false)}
           fallback={
             <div
-              className="w-full h-full flex items-center justify-center"
-              style={{ backgroundColor: colors.ocean }}
+              className="w-full h-full flex items-center justify-center bg-globe-sky"
             >
               <ContrailLoader />
             </div>
@@ -1010,6 +1030,8 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
             containerRef={containerRef}
             width={width}
             height={height}
+            // A tall keyboard may leave next to nothing; then just stay put.
+            coveredFrom={aboveSheet !== null && aboveSheet > 200 ? aboveSheet : null}
             markerScale={markerScale}
             mapSummary={mapSummary}
             countryDisplayMap={
@@ -1033,6 +1055,7 @@ function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
             countryBounds={countryBounds}
             onCentroids={handleCentroids}
             replay={replayForUi}
+            isCovered={isCovered}
             onCountryClick={handleCountryClick}
             onCountryLongPress={handleCountryLongPress}
             detailCard={

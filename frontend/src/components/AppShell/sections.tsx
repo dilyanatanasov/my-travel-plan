@@ -17,6 +17,8 @@ export interface SectionDef {
    * a 400px rail, so they replace the map instead of docking beside it.
    */
   fullView?: boolean;
+  /** Colour runs edge to edge and carries its own heading. */
+  poster?: boolean;
 }
 
 const iconProps = {
@@ -33,6 +35,7 @@ export const SECTIONS: SectionDef[] = [
   {
     id: 'overview',
     label: 'Overview',
+    poster: true,
     icon: (
       <svg {...iconProps}>
         <path
@@ -85,6 +88,7 @@ export const SECTIONS: SectionDef[] = [
     id: 'stats',
     label: 'Statistics',
     fullView: true,
+    poster: true,
     icon: (
       <svg {...iconProps}>
         <path

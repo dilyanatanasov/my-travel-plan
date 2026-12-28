@@ -17,12 +17,15 @@ import {
   useMapContext,
   type ProjectionFunction,
 } from 'react-simple-maps';
-import { geoDistance, geoOrthographic } from 'd3-geo';
+import { geoDistance, geoInterpolate, geoOrthographic } from 'd3-geo';
 import type { LineString } from 'geojson';
 import type { Airport, Country, FlightJourney } from '../../types';
 import { track } from '../../lib/analytics';
-import { useMapColors } from '../../theme/mapColors';
-import { useTheme } from '../../features/theme/ThemeContext';
+import {
+  GLOBE_COLORS,
+  MapColorsOverride,
+  useMapColors,
+} from '../../theme/mapColors';
 import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { getStrokeWidth, type AggregatedRoute } from '../FlightMap/routeUtils';
 import AirportMarkers from '../FlightMap/AirportMarkers';
@@ -37,6 +40,7 @@ import type { SearchTarget } from './MapSearch';
 import { useSearchLanding } from './useSearchLanding';
 import CountryTooltip from './CountryTooltip';
 import GlobeJourney from './GlobeJourney';
+import GlobeIdlePlanes from './GlobeIdlePlanes';
 import PostcardMarker from './PostcardMarker';
 import type { ReplayPostcard } from './useReplayOrchestration';
 import type { TravelMapSettings } from './MapControlPanel';
@@ -50,14 +54,20 @@ import type { LonLat } from './fitBounds';
 import {
   MIN_GLOBE_ZOOM,
   MAX_GLOBE_ZOOM,
+  RESTING_LIFT,
+  arcPath,
+  bestView,
   buildJourneyTimeline,
   cameraCenter,
   chaseCamera,
   clampGlobeZoom,
   clampLat,
+  flightPeak,
   isOnVisibleSide,
+  journeyFraming,
   samplePlaneFrame,
   searchFraming,
+  stageOf,
   type GlobeCamera,
   type JourneyTimeline,
   type PlaneFrame,
@@ -106,6 +116,9 @@ const ROTATE_SENSITIVITY = 75;
 /** The globe's diameter as a fraction of the container's short side. */
 const GLOBE_FILL = 0.9;
 
+/** Height of the search bar and its margins, in pixels. */
+const TOP_CONTROLS = 64;
+
 /**
  * Chase rate for a search flight. Brisker than the replay's 3.2 cameraman
  * trail: exponential decay from a worst-case antipodal start (180° down to
@@ -116,9 +129,6 @@ const SEARCH_CHASE_RATE = 4.6;
 
 /** Arrived: within ~0.11° of the target, in radians (geoDistance's unit). */
 const ARRIVAL_RADIANS = 0.002;
-
-/** Deep-space backdrop behind the sphere, per theme. */
-const SPACE_BACKDROP = { dark: '#0d0c0b', light: '#e9dbc2' };
 
 const NO_HIGHLIGHTS: string[] = [];
 
@@ -138,10 +148,10 @@ interface GlobeRoutesProps {
  *
  * Deliberately not the flat FlightRoutes: that component bends a quadratic
  * arc between two *projected* points, which on a globe produces curves that
- * neither follow the sphere nor stop at the horizon. A GeoJSON LineString
- * through geoPath gets both right for free — d3 samples the great circle and
- * clips it at clipAngle 90. Surface routes follow their terrain waypoints
- * and wear their mode's color and dash, same language as the flat map.
+ * neither follow the sphere nor stop at the horizon. Flights rise off the
+ * ball over their own shadow, as a selected journey does. Surface routes
+ * follow their terrain waypoints through geoPath and wear their mode's
+ * color and dash, same language as the flat map.
  */
 function GlobeRoutes({
   routes,
@@ -151,7 +161,8 @@ function GlobeRoutes({
   onSelect,
 }: GlobeRoutesProps) {
   const { map: colors } = useMapColors();
-  const { path } = useMapContext();
+  const { path, projection } = useMapContext();
+  const stage = stageOf(projection);
 
   // Kick off terrain routing so surface routes bend around coastlines
   // here too - previously only the replay's tracks did.
@@ -198,8 +209,15 @@ function GlobeRoutes({
           type: 'LineString',
           coordinates: waypoints ?? [from, to],
         };
-        const d = path(line);
+        const flying = mode === 'flight';
+        const ground = path(line);
+        const d = flying
+          ? arcPath(stage, geoInterpolate(from, to), flightPeak(from, to) * RESTING_LIFT, 0, 1, 28)
+          : ground;
         if (!d) return null;
+        const strokeWidth =
+          getStrokeWidth(route.count, maxCount, sizeScale) *
+          (!flying && mode !== 'ferry' ? 1.6 : 1);
         const strokeColor =
           mode === 'ferry'
             ? colors.routeSea
@@ -226,14 +244,43 @@ function GlobeRoutes({
                 }}
               />
             )}
+            {!flying && mode !== 'ferry' && !faded && (
+              <path
+                d={d}
+                fill="none"
+                stroke={colors.route}
+                strokeWidth={strokeWidth + 1}
+                strokeOpacity={0.8}
+                strokeLinecap="round"
+                pointerEvents="none"
+              />
+            )}
+            {flying && !faded && (
+              <>
+                <path
+                  d={ground ?? undefined}
+                  fill="none"
+                  stroke="#000"
+                  strokeWidth={strokeWidth}
+                  strokeOpacity={0.2}
+                  pointerEvents="none"
+                />
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={colors.routeCasing}
+                  strokeWidth={strokeWidth + 1.8}
+                  strokeOpacity={0.55}
+                  strokeLinecap="round"
+                  pointerEvents="none"
+                />
+              </>
+            )}
             <path
               d={d}
               fill="none"
               stroke={strokeColor}
-              strokeWidth={
-                getStrokeWidth(route.count, maxCount, sizeScale) *
-                (mode !== 'flight' && mode !== 'ferry' ? 1.6 : 1)
-              }
+              strokeWidth={strokeWidth}
               strokeLinecap="round"
               strokeDasharray={
                 mode !== 'flight' && mode !== 'ferry'
@@ -242,7 +289,7 @@ function GlobeRoutes({
                     ? '6 5'
                     : undefined
               }
-              strokeOpacity={faded ? 0.1 : 0.65}
+              strokeOpacity={faded ? 0.14 : 0.95}
               pointerEvents="none"
             />
           </g>
@@ -257,6 +304,8 @@ interface GlobeViewProps {
   containerRef: RefCallback<HTMLDivElement>;
   width: number;
   height: number;
+  /** Where the entry sheet starts, while one covers the lower map. */
+  coveredFrom?: number | null;
   markerScale: number;
   mapSummary: string;
   countryDisplayMap: Map<string, CountryDisplayInfo>;
@@ -287,6 +336,8 @@ interface GlobeViewProps {
     bounds?: Map<string, [LonLat, LonLat]>,
   ) => void;
   replay: ReplayState;
+  /** Another section is over the map: nothing needs to move. */
+  isCovered?: boolean;
   /*
     Country editing on the sphere (D8, 2026-08-14): the same tap and
     long-press handlers the flat map gets from useCountryInteraction. The
@@ -346,6 +397,7 @@ function GlobeView({
   containerRef,
   width,
   height,
+  coveredFrom = null,
   markerScale,
   mapSummary,
   countryDisplayMap,
@@ -367,6 +419,7 @@ function GlobeView({
   countryBounds,
   onCentroids,
   replay,
+  isCovered = false,
   onCountryClick,
   onCountryLongPress,
   detailCard,
@@ -383,10 +436,9 @@ function GlobeView({
   popAirport,
   yearChip,
   stats,
-  homeCenter,
+  homeCenter: flatCenter,
 }: GlobeViewProps) {
-  const { map: colors } = useMapColors();
-  const { resolved: theme } = useTheme();
+  const { map: colors } = GLOBE_COLORS;
   const canHover = useMediaQuery('(pointer: fine)');
   const isDesktop = useIsDesktop();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -417,7 +469,38 @@ function GlobeView({
     [containerRef],
   );
 
-  const baseRadius = (Math.min(width, height) * GLOBE_FILL) / 2;
+  /*
+    The side of the planet with most of your places on it. The flat map's
+    centre is only a fallback: its framing averages latitudes, which put the
+    Sahara in front of anyone who had flown both ways out of Europe.
+  */
+  const facing = useMemo((): LonLat => {
+    const points: LonLat[] = airports.map((airport) => [
+      Number(airport.longitude),
+      Number(airport.latitude),
+    ]);
+    if (points.length === 0) {
+      for (const [iso, info] of countryDisplayMap) {
+        const centre = info.visitType && countryCentroids.get(iso);
+        if (centre) points.push(centre);
+      }
+    }
+    if (points.length === 0) return flatCenter;
+    const view = bestView(points);
+    return [view.lon, view.lat];
+  }, [airports, countryDisplayMap, countryCentroids, flatCenter]);
+  // The replay lends its own airports; the opening view is not about those.
+  const facingRef = useRef(facing);
+  if (!replay.isActive) facingRef.current = facing;
+  const [homeLon, homeLat] = facingRef.current;
+  const homeCenter = useMemo((): LonLat => [homeLon, homeLat], [homeLon, homeLat]);
+
+  // With a sheet over the lower map the planet moves up into what is left.
+  const openHeight = coveredFrom === null ? height : coveredFrom - TOP_CONTROLS;
+  const raisedBy =
+    coveredFrom === null ? 0 : height / 2 - (TOP_CONTROLS + openHeight / 2);
+  const openSpan = Math.min(width, openHeight);
+  const baseRadius = (openSpan * GLOBE_FILL) / 2;
 
   /*
     Camera state, mirrored into a ref so pointer handlers and the replay loop
@@ -875,6 +958,41 @@ function GlobeView({
     [cancelFlight, cancelInertia, markMoved, setCamera],
   );
 
+  /*
+    Turn to a chosen or freshly typed route that is not all in sight. Keyed
+    on where it goes, so dragging away afterwards is not fought.
+  */
+  const facedRef = useRef('');
+  useEffect(() => {
+    const points = (selectedJourney?.legs ?? []).flatMap((leg) => {
+      const ends = legEndpoints(leg);
+      if (!ends) return [];
+      return [ends.departure, ends.arrival].map(
+        (end): [number, number] => [Number(end.longitude), Number(end.latitude)],
+      );
+    });
+    const key = points.join('|');
+    if (key === facedRef.current || width === 0) return;
+    facedRef.current = key;
+    if (replayActiveRef.current) return;
+    const framing = journeyFraming(
+      cameraRef.current,
+      points,
+      baseRadius,
+      openSpan / 2,
+    );
+    if (!framing) return;
+    if (!reducedMotion) {
+      flyTo(framing.center, framing.zoom);
+      return;
+    }
+    markMoved();
+    setCamera({
+      rotation: [-framing.center[0], clampLat(-framing.center[1])],
+      zoom: framing.zoom,
+    });
+  }, [selectedJourney, width, openSpan, baseRadius, reducedMotion, flyTo, markMoved, setCamera]);
+
   const frameSearchTarget = useCallback(
     (target: SearchTarget, box: [LonLat, LonLat] | undefined) =>
       searchFraming(box, target.center),
@@ -1157,17 +1275,17 @@ function GlobeView({
     if (!surface || !box) return null;
     const point = projection.invert?.([
       event.clientX - box.left,
-      event.clientY - box.top,
+      event.clientY - box.top + raisedBy,
     ]);
     if (!point || !point.every(Number.isFinite)) return null;
     return surface.countryAt(point[0], point[1]);
   };
 
   return (
+    <MapColorsOverride.Provider value={GLOBE_COLORS}>
     <div
       ref={attachContainer}
-      className="relative w-full h-full overflow-hidden"
-      style={{ backgroundColor: SPACE_BACKDROP[theme] }}
+      className="relative w-full h-full overflow-hidden bg-globe-sky"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -1179,6 +1297,10 @@ function GlobeView({
         if (!lastGestureMovedRef.current) onMapClick?.(event);
       }}
     >
+      <div
+        className="absolute inset-0"
+        style={raisedBy ? { transform: `translateY(${-raisedBy}px)` } : undefined}
+      >
       {!surfaceFailed && (
         <GlobeSurfaceCanvas
           width={width}
@@ -1328,6 +1450,12 @@ function GlobeView({
                     : undefined
                 }
               />
+              {!isCovered &&
+                !replay.isActive &&
+                !selectedJourney &&
+                !reducedMotion && (
+                  <GlobeIdlePlanes routes={routes} sizeScale={markerScale} />
+                )}
               {replay.current && plane && replayTimeline && (
                 <GlobeJourney
                   timeline={replayTimeline}
@@ -1401,6 +1529,7 @@ function GlobeView({
             )}
         </ZoomPanProvider>
       </ComposableMap>
+      </div>
 
       {/* Year chapter beat, same as the flat replay. */}
       {replay.isActive && yearChip && (
@@ -1508,6 +1637,7 @@ function GlobeView({
         <CountryTooltip name={hoveredCountry} position={tooltipPosition} />
       )}
     </div>
+    </MapColorsOverride.Provider>
   );
 }
 

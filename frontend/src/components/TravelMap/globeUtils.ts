@@ -1,4 +1,4 @@
-import { geoDistance, geoInterpolate } from 'd3-geo';
+import { geoDistance, geoInterpolate, type GeoProjection } from 'd3-geo';
 import type { FlightJourney, TravelMode } from '../../types';
 import { legFlightSeconds, STOP_PAUSE_SECONDS } from './useJourneyReplay';
 import { legEndpoints, legMode } from '../FlightMap/routeUtils';
@@ -193,7 +193,7 @@ export function buildJourneyTimeline(
       mode: legMode(leg),
       zoomTarget: zoomForLegDeg(legDeg),
       peak: isAirborne(legMode(leg))
-        ? Math.min(geoDistance(from, to) * 0.27, 0.3)
+        ? flightPeak(from, to)
         : 0,
     });
     t = segments[segments.length - 1].pauseEndS;
@@ -361,6 +361,13 @@ export interface GlobeStage {
   center: [number, number];
 }
 
+/** The stage a d3 orthographic projection is set to. */
+export function stageOf(projection: GeoProjection): GlobeStage {
+  const [x, y] = projection.translate();
+  const [lon, lat] = projection.rotate();
+  return { x, y, radius: projection.scale(), center: cameraCenter([lon, lat]) };
+}
+
 /** How far a climb leans up the screen; straight down it would not show. */
 const CLIMB_LEAN = 0.7;
 
@@ -395,6 +402,36 @@ export function placeOnGlobe(
 /** Height along a leg, zero at both airports. */
 export const heightAt = (segment: TimelineSegment, f: number): number =>
   segment.peak * Math.sin(Math.PI * Math.max(0, Math.min(1, f)));
+
+/** Cruise height of a flight, as a share of the planet's radius. */
+export const flightPeak = (from: [number, number], to: [number, number]): number =>
+  Math.min(geoDistance(from, to) * 0.27, 0.3);
+
+/** Routes at rest keep lower than one being shown, or many turn to loops. */
+export const RESTING_LIFT = 0.5;
+
+/** A stretch of a track as an SVG path, broken where the planet hides it. */
+export function arcPath(
+  stage: GlobeStage,
+  at: (f: number) => [number, number],
+  peak: number,
+  from = 0,
+  to = 1,
+  detail = 40,
+): string {
+  let d = '';
+  let drawing = false;
+  const steps = Math.max(2, Math.ceil(detail * (to - from)));
+  for (let i = 0; i <= steps; i++) {
+    const f = from + ((to - from) * i) / steps;
+    const point = placeOnGlobe(stage, at(f), peak * Math.sin(Math.PI * f));
+    if (point.seen) {
+      d += `${drawing ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+    }
+    drawing = point.seen;
+  }
+  return d;
+}
 
 export interface GlobeFraming {
   center: [number, number];
@@ -431,4 +468,88 @@ export function searchFraming(
     center,
     zoom: clampGlobeZoom(Math.max(1.15, Math.min(7, 60 / extentDeg))),
   };
+}
+
+/** How far from the middle of the view a stop still counts as in sight. */
+const IN_SIGHT_DEG = 50;
+/** Shorter than this on screen, a route is a smudge. */
+const LEGIBLE_PX = 70;
+
+/** The middle of a set of places on the ball, and how far the farthest is. */
+export function spreadOf(points: [number, number][]): {
+  center: [number, number];
+  reachDeg: number;
+} {
+  // Midpoint of the two places farthest apart: an average leans toward
+  // wherever most stops are and lets the odd one out fall over the edge.
+  let pair: [[number, number], [number, number]] = [points[0], points[0]];
+  let widest = 0;
+  for (const a of points) {
+    for (const b of points) {
+      const apart = geoDistance(a, b);
+      if (apart > widest) {
+        widest = apart;
+        pair = [a, b];
+      }
+    }
+  }
+  const middle = geoInterpolate(pair[0], pair[1])(0.5);
+  const center = middle.every(Number.isFinite) ? middle : points[0];
+  return {
+    center,
+    reachDeg: Math.max(...points.map((p) => geoDistance(center, p))) * DEG,
+  };
+}
+
+/**
+ * Where the camera must go to show a whole journey, or null when it is
+ * already in sight: choosing a route is looking, not being taken somewhere.
+ * `roomPx` is the free half-width around the middle of the view.
+ */
+export function journeyFraming(
+  camera: GlobeCamera,
+  points: [number, number][],
+  baseRadius: number,
+  roomPx: number,
+): GlobeFraming | null {
+  if (points.length < 2) return null;
+  const from = cameraCenter(camera.rotation);
+  const { center, reachDeg } = spreadOf(points);
+  const scale = baseRadius * camera.zoom;
+  const inSight = points.every((point) => {
+    const away = geoDistance(from, point);
+    return away * DEG < IN_SIGHT_DEG && Math.sin(away) * scale < roomPx;
+  });
+  const isLegible = 2 * Math.sin(Math.min(reachDeg, 90) / DEG) * scale > LEGIBLE_PX;
+  if (inSight && isLegible) return null;
+  // 0.72: the arcs rise off the ball, and stop names need a margin.
+  const zoom =
+    reachDeg >= 89
+      ? MIN_GLOBE_ZOOM
+      : (roomPx * 0.72) / (baseRadius * Math.sin(Math.max(reachDeg, 2) / DEG));
+  return { center, zoom: clampGlobeZoom(Math.min(zoom, 4)) };
+}
+
+/**
+ * The side of the planet that shows the most of these points. Tried on a
+ * grid rather than averaged: an average of Lisbon and Auckland is nowhere,
+ * and longitudes cannot be averaged across the date line at all.
+ */
+export function bestView(points: [number, number][]): { lon: number; lat: number } {
+  let best = { lon: 15, lat: 25 };
+  let bestScore = -Infinity;
+  for (let lat = -40; lat <= 60; lat += 10) {
+    for (let lon = -180; lon < 180; lon += 10) {
+      let score = 0;
+      for (const point of points) {
+        const up = Math.cos(geoDistance(point, [lon, lat]));
+        score += up > 0.12 ? 1 + up : 0;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = { lon, lat };
+      }
+    }
+  }
+  return points.length ? best : { lon: 15, lat: 25 };
 }

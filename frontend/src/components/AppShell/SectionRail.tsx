@@ -34,7 +34,7 @@ function SectionRail({ activeSection, onSelect }: SectionRailProps) {
                after the hover label below and say the same thing twice. */
             className={`group relative w-12 h-12 rounded-xl flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
               isActive
-                ? 'bg-brand-50 text-brand-700'
+                ? 'bg-secondary-600 text-white'
                 : 'text-ink-subtle hover:bg-surface-sunken hover:text-ink-muted'
             }`}
           >

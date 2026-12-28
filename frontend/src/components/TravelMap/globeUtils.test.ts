@@ -9,6 +9,7 @@ import {
   clampLat,
   clampGlobeZoom,
   isOnVisibleSide,
+  journeyFraming,
   searchFraming,
   MIN_GLOBE_ZOOM,
   MAX_GLOBE_ZOOM,
@@ -315,5 +316,35 @@ describe('placeOnGlobe', () => {
 
   it('still shows an arc that clears the horizon', () => {
     expect(placeOnGlobe(stage, [95, 0], 0.3).seen).toBe(true);
+  });
+});
+
+describe('journeyFraming', () => {
+  const SOF: [number, number] = [23.4, 42.7];
+  const FCO: [number, number] = [12.2, 41.8];
+  const NRT: [number, number] = [140.4, 35.8];
+  const overSofia: GlobeCamera = { rotation: [-23.4, -42.7], zoom: 1 };
+
+  it('leaves the camera alone when the route is in sight', () => {
+    const close = { ...overSofia, zoom: 3 };
+    expect(journeyFraming(close, [SOF, FCO], 175, 195)).toBeNull();
+  });
+  it('comes closer to a hop too short to see', () => {
+    expect(journeyFraming(overSofia, [SOF, FCO], 175, 195)!.zoom).toBeGreaterThan(2);
+  });
+  it('turns until both ends of a long route are on screen', () => {
+    const framing = journeyFraming(overSofia, [SOF, NRT], 175, 195)!;
+    for (const end of [SOF, NRT]) {
+      const away = geoDistance(framing.center, end);
+      expect(away).toBeLessThan(Math.PI / 2);
+      expect(Math.sin(away) * 175 * framing.zoom).toBeLessThan(195);
+    }
+  });
+  it('comes back out when zoomed in past the route', () => {
+    const framing = journeyFraming({ ...overSofia, zoom: 20 }, [SOF, FCO], 175, 195)!;
+    expect(framing.zoom).toBeLessThan(20);
+  });
+  it('has nothing to frame without a route', () => {
+    expect(journeyFraming(overSofia, [], 175, 195)).toBeNull();
   });
 });
