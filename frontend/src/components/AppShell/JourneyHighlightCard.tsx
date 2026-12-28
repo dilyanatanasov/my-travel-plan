@@ -45,7 +45,7 @@ function JourneyHighlightCard({
 }: JourneyHighlightCardProps) {
   const { focusJourney } = useMapFocus();
 
-  const distanceKm = journey.legs.reduce((sum, leg) => sum + leg.distanceKm, 0);
+  const distanceKm = journey.legs.reduce((sum, leg) => sum + (Number(leg.distanceKm) || 0), 0);
   const total = journey.isRoundTrip ? distanceKm * 2 : distanceKm;
   const relative = relativeLabel(relativeDays, isUpcoming);
 
