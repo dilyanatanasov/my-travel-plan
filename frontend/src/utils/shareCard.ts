@@ -1,97 +1,15 @@
 /**
- * The shareable card, in three styles.
- *
- * 1080×1350 (4:5) because that is the largest portrait frame Instagram shows
- * without cropping, and it also fits a Story with room to spare.
- *
- * The same function produces the on-screen preview and the downloaded file —
- * the preview is the export, scaled down. Two code paths would drift, and the
- * one thing worse than an ugly card is a preview that lies about it.
+ * The boarding pass: one journey on a paper ticket, its map in the middle.
  *
  * No html2canvas: react-simple-maps renders a real inline <svg> with
  * serialisable paths and no external raster images, so the canvas is never
  * tainted and the output stays crisp.
  */
 
-export type ShareStyle = 'warm' | 'ink' | 'editorial' | 'ticket' | 'story';
-
-export interface ShareContent {
-  /** e.g. "21 countries and counting" */
-  headline: string;
-  /** Small line above the headline. */
-  kicker: string;
-  /** Up to four label/value pairs. */
-  facts: { label: string; value: string }[];
-  /** The single number Ink builds itself around. */
-  hero: { value: string; caption: string };
-  /** displayName for the Ticket style's PASSENGER stub; null → TRAVELLER. */
-  passenger?: string | null;
-}
-
-interface Palette {
-  bg: string;
-  text: string;
-  muted: string;
-  accent: string;
-  mapBg: string;
-}
-
-const PALETTES: Record<ShareStyle, Palette> = {
-  warm: {
-    bg: '#f5ead8',
-    text: '#201e1d',
-    muted: '#645c50',
-    accent: '#8c491a',
-    mapBg: '#f5ead8',
-  },
-  ink: {
-    bg: '#201e1d',
-    text: '#f9f4ed',
-    muted: '#c0b6a5',
-    accent: '#f6a06b',
-    mapBg: '#1a1817',
-  },
-  editorial: {
-    bg: '#f9f4ed',
-    text: '#201e1d',
-    muted: '#645c50',
-    accent: '#402310',
-    mapBg: '#8fa073',
-  },
-  // Mirrors the TICKET constants; listed here so the Record stays total.
-  ticket: {
-    bg: '#e3d3b7',
-    text: '#201e1d',
-    muted: '#645c50',
-    accent: '#8c491a',
-    mapBg: '#f8f0e1',
-  },
-  // Story wears Warm's colours at 9:16 - the format is the feature.
-  story: {
-    bg: '#f5ead8',
-    text: '#201e1d',
-    muted: '#645c50',
-    accent: '#8c491a',
-    mapBg: '#f5ead8',
-  },
-};
-
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
-/*
-  Instagram/WhatsApp stories are 9:16; the 4:5 card gets letterboxed with
-  dead bars there (owner feedback, 2026-08-17). Story is the same card
-  language recomposed for the tall frame.
-*/
-export const STORY_WIDTH = 1080;
-export const STORY_HEIGHT = 1920;
-
 export class ShareCardError extends Error {}
 
-const body = (size: number, weight = '400') =>
-  `${weight} ${size}px Figtree, system-ui, -apple-system, "Segoe UI", sans-serif`;
-const display = (size: number) =>
-  `400 ${size}px Caprasimo, Georgia, serif`;
 const mono = (size: number, weight = '700') =>
   `${weight} ${size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
 
@@ -200,27 +118,6 @@ function drawMapContain(
 }
 
 /**
- * Fill a box with the map, cropping the overflow.
- *
- * Only for Editorial's full-bleed band, which is close enough to the source's
- * aspect that the crop takes ocean rather than countries - and where a
- * letterbox would break the edge-to-edge effect that style exists for.
- */
-function drawMapCover(
-  ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const scale = Math.max(w / image.width, h / image.height);
-  const dw = image.width * scale;
-  const dh = image.height * scale;
-  ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-}
-
-/**
  * Wait until the world's geography is actually in the SVG.
  *
  * The countries come from a fetched TopoJSON while the routes come from data
@@ -269,74 +166,6 @@ export async function waitForGeography(svg: SVGSVGElement, timeoutMs = 30000) {
   await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
-export async function renderShareCard(
-  svg: SVGSVGElement,
-  content: ShareContent,
-  style: ShareStyle,
-): Promise<Blob> {
-  const srcWidth =
-    Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width;
-  const srcHeight =
-    Number(svg.getAttribute('height')) || svg.getBoundingClientRect().height;
-
-  if (!srcWidth || !srcHeight) {
-    throw new ShareCardError('The map is not ready yet - try again in a moment');
-  }
-  await waitForGeography(svg);
-
-  // Webfonts must be resolved before measuring, or every fitFont call measures
-  // the fallback and the finished card is mis-sized.
-  if (document.fonts?.ready) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      /* fall back to whatever is loaded */
-    }
-  }
-
-  const mapImage = await loadImage(
-    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-      serializeSvg(svg, srcWidth, srcHeight),
-    )}`,
-  );
-
-  const canvas = document.createElement('canvas');
-  canvas.width = style === 'story' ? STORY_WIDTH : CARD_WIDTH;
-  canvas.height = style === 'story' ? STORY_HEIGHT : CARD_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ShareCardError('Your browser could not create the image');
-
-  const p = PALETTES[style];
-  ctx.fillStyle = p.bg;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.textBaseline = 'top';
-
-  if (style === 'ticket') {
-    // The ticket paints its own ground and carries the domain on its stub,
-    // so the shared palette background and watermark both stay out.
-    const stubTop = drawTicketShell(ctx);
-    drawTicket(ctx, mapImage, content, stubTop);
-    drawTicketStub(ctx, stubTop, content.passenger ?? null);
-  } else if (style === 'editorial') {
-    drawEditorial(ctx, mapImage, content, p);
-  } else if (style === 'ink') {
-    drawInk(ctx, mapImage, content, p);
-  } else if (style === 'story') {
-    drawStory(ctx, mapImage, content, p);
-  } else {
-    drawWarm(ctx, mapImage, content, p);
-  }
-
-  if (style !== 'ticket') drawWatermark(ctx, p, canvas.width, canvas.height);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new ShareCardError('Your browser could not create the image'));
-    }, 'image/png');
-  });
-}
-
 /* ------------------------------------------------------------------ */
 /* Trip card: one journey as a boarding pass (2026-08-14).             */
 /* ------------------------------------------------------------------ */
@@ -365,10 +194,9 @@ export function canShareFiles(file: File): boolean {
   );
 }
 
-/** Poll for an export SVG by id; shared by the share panel and trip dialog. */
+/** Poll for an export SVG by id: the map builds it a moment after mounting. */
 export async function findExportSvg(
   id: string,
-  isCancelled: () => boolean,
   timeoutMs = 6000,
 ): Promise<SVGSVGElement | null> {
   const deadline = Date.now() + timeoutMs;
@@ -376,7 +204,7 @@ export async function findExportSvg(
     const found = document.getElementById(id) as SVGSVGElement | null;
     // isConnected guards against grabbing a node mid-remount: a detached
     // SVG never loads geography, so we would wait for it until timeout.
-    if ((found && found.isConnected) || Date.now() > deadline || isCancelled()) {
+    if ((found && found.isConnected) || Date.now() > deadline) {
       return found;
     }
     await new Promise((resolve) => setTimeout(resolve, 80));
@@ -468,85 +296,12 @@ function drawTicketHeader(ctx: CanvasRenderingContext2D, y: number) {
   ctx.textAlign = 'left';
 }
 
-/** The whole-map Ticket style: same paper, the life map in the strip. */
-function drawTicket(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  content: ShareContent,
-  stubTop: number,
-) {
-  const P = 88;
-  const inner = CARD_WIDTH - P * 2;
-
-  const headline = content.headline.toUpperCase();
-  const headlineSize = fitFont(ctx, headline, inner, 72, (s) => mono(s, '700'));
-  ctx.font = mono(headlineSize, '700');
-  const lines = wrap(ctx, headline, inner, 2);
-  const headlineH = lines.length * headlineSize * 1.15;
-
-  const rowH = 20 + 10 + 40;
-  const mapX = TICKET_INSET + 40;
-  const mapW = CARD_WIDTH - mapX * 2;
-  const mapH = mapW / 2;
-  const contentTop = TICKET_INSET + 56;
-  const blocksH = 30 + headlineH + rowH + mapH + rowH;
-  const gap = Math.max(28, (stubTop - 40 - contentTop - blocksH) / 5);
-
-  let y = contentTop;
-  drawTicketHeader(ctx, y);
-  y += 30 + gap;
-
-  ctx.font = mono(headlineSize, '700');
-  ctx.fillStyle = TICKET.text;
-  lines.forEach((line, i) => ctx.fillText(line, P, y + i * headlineSize * 1.15));
-  y += headlineH + gap;
-
-  const [first, second, third, fourth] = content.facts;
-  if (first) drawTicketPair(ctx, first.label.toUpperCase(), first.value, P, y);
-  if (second)
-    drawTicketPair(ctx, second.label.toUpperCase(), second.value, CARD_WIDTH - P, y, true);
-  y += rowH + gap;
-
-  ctx.save();
-  roundedRect(ctx, mapX, y, mapW, mapH, 36);
-  ctx.clip();
-  // Backdrop first: any contain slack must read as paper, not a white bar.
-  ctx.fillStyle = TICKET.paper;
-  ctx.fillRect(mapX, y, mapW, mapH);
-  drawMapContain(ctx, map, mapX, y, mapW, mapH);
-  ctx.restore();
-  y += mapH + gap;
-
-  if (third) drawTicketPair(ctx, third.label.toUpperCase(), third.value, P, y);
-  if (fourth)
-    drawTicketPair(ctx, fourth.label.toUpperCase(), fourth.value, CARD_WIDTH - P, y, true);
-}
-
-/** Where the trip ticket put its map strip, and how the source fits in it. */
-export interface TripMapPlacement {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  r: number;
-  /** The contain transform: source px → card px. */
-  scale: number;
-  dx: number;
-  dy: number;
-}
-
-/**
- * The whole boarding pass drawn onto a context; the map strip takes
- * whatever image it is given. Returns the strip's placement so the video
- * renderer can animate inside the same frame the still card uses -
- * "I lose my passport design" (owner, 2026-08-17) was the still and the
- * video wearing different clothes.
- */
+/** The whole boarding pass, with the given map in its strip. */
 function drawTripTicket(
   ctx: CanvasRenderingContext2D,
   mapImage: HTMLImageElement,
   trip: TripContent,
-): TripMapPlacement {
+): void {
   ctx.textBaseline = 'top';
 
   /* The ticket: a rounded paper card inset on a darker ground, so the
@@ -583,7 +338,7 @@ function drawTripTicket(
   );
   y += routeH + gap;
 
-  drawTicketPair(ctx, 'DATE', (trip.dateLabel ?? '—').toUpperCase(), P, y);
+  drawTicketPair(ctx, 'DATE', (trip.dateLabel ?? 'Undated').toUpperCase(), P, y);
   drawTicketPair(ctx, 'LEGS', String(trip.flights), CARD_WIDTH - P, y, true);
   y += rowH + gap;
 
@@ -615,50 +370,12 @@ function drawTripTicket(
   );
 
   drawTicketStub(ctx, stubTop, trip.passenger);
-
-  const scale = Math.min(mapW / mapImage.width, mapH / mapImage.height);
-  return {
-    x: mapX,
-    y: mapY,
-    w: mapW,
-    h: mapH,
-    r: 36,
-    scale,
-    dx: mapX + (mapW - mapImage.width * scale) / 2,
-    dy: mapY + (mapH - mapImage.height * scale) / 2,
-  };
 }
 
-/**
- * The boarding pass with a given map image already fitted in its strip -
- * the video's per-frame backdrop. The caller supplies a ROUTELESS map so
- * the animation owns the trails; placement maps source pixels into the
- * strip for exactly that.
- */
-export async function renderTripCardTemplate(
-  trip: TripContent,
-  routelessMap: HTMLImageElement,
-): Promise<{ canvas: HTMLCanvasElement; placement: TripMapPlacement }> {
-  if (document.fonts?.ready) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      /* fall back to whatever is loaded */
-    }
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = CARD_WIDTH;
-  canvas.height = CARD_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new ShareCardError('Your browser could not create the image');
-  const placement = drawTripTicket(ctx, routelessMap, trip);
-  return { canvas, placement };
-}
-
-export async function renderTripCard(
+export async function renderTripTicket(
   svg: SVGSVGElement,
   trip: TripContent,
-): Promise<Blob> {
+): Promise<HTMLCanvasElement> {
   const srcWidth =
     Number(svg.getAttribute('width')) || svg.getBoundingClientRect().width;
   const srcHeight =
@@ -689,287 +406,5 @@ export async function renderTripCard(
 
   drawTripTicket(ctx, mapImage, trip);
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new ShareCardError('Your browser could not create the image'));
-    }, 'image/png');
-  });
-}
-
-/**
- * The domain, bottom-right on every style. The kicker names the product but
- * a stranger seeing the card in a chat has no idea where it lives - the
- * watermark is the card's only actionable pointer back, i.e. the marketing.
- */
-function drawWatermark(
-  ctx: CanvasRenderingContext2D,
-  p: Palette,
-  width = CARD_WIDTH,
-  height = CARD_HEIGHT,
-) {
-  ctx.save();
-  ctx.font = mono(24, '600');
-  ctx.fillStyle = p.muted;
-  ctx.globalAlpha = 0.9;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText('mycontrail.com', width - 72, height - 40);
-  ctx.restore();
-}
-
-/*
-  Warm and Ink share their geometry rules (2026-08-14 rework): the map block
-  is near-full-bleed at the source's own 2:1 aspect - 1000×500, which
-  contain-fits exactly, so no letterbox can appear inside the block - and the
-  leftover card height is distributed evenly between the content blocks
-  instead of pooling into one dead band above the facts, which is what
-  "small map with gaps" was.
-*/
-const MAP_X = 40;
-const MAP_W = CARD_WIDTH - MAP_X * 2;
-const MAP_H = MAP_W / 2;
-
-function drawMapBlock(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  y: number,
-  p: Palette,
-) {
-  ctx.save();
-  roundedRect(ctx, MAP_X, y, MAP_W, MAP_H, 40);
-  ctx.clip();
-  ctx.fillStyle = p.mapBg;
-  ctx.fillRect(MAP_X, y, MAP_W, MAP_H);
-  drawMapContain(ctx, map, MAP_X, y, MAP_W, MAP_H);
-  ctx.restore();
-}
-
-function drawWarm(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  content: ShareContent,
-  p: Palette,
-) {
-  const pad = 72;
-  const inner = CARD_WIDTH - pad * 2;
-  const topPad = 64;
-  const bottomReserve = 120;
-
-  // Measure before drawing: the gaps depend on every block's height.
-  const size = fitFont(ctx, content.headline, inner, 96, display);
-  ctx.font = display(size);
-  const lines = wrap(ctx, content.headline, inner, 2);
-  const headlineH = lines.length * size * 1.06;
-  const factsH = 56 + 14 + 26;
-  const blocksH = 28 + headlineH + MAP_H + factsH;
-  const gap = Math.max(
-    36,
-    (CARD_HEIGHT - topPad - bottomReserve - blocksH) / 3,
-  );
-
-  let y = topPad;
-  ctx.fillStyle = p.accent;
-  ctx.font = mono(26, '600');
-  ctx.fillText(content.kicker.toUpperCase(), pad, y);
-  y += 28 + gap;
-
-  ctx.font = display(size);
-  ctx.fillStyle = p.text;
-  lines.forEach((line, i) => ctx.fillText(line, pad, y + i * size * 1.06));
-  y += headlineH + gap;
-
-  drawMapBlock(ctx, map, y, p);
-  y += MAP_H + gap;
-
-  const columnWidth = inner / Math.max(Math.min(content.facts.length, 3), 1);
-  content.facts.slice(0, 3).forEach((fact, i) => {
-    const x = pad + i * columnWidth;
-    ctx.fillStyle = p.text;
-    ctx.font = display(56);
-    ctx.fillText(fact.value, x, y);
-    ctx.fillStyle = p.muted;
-    ctx.font = body(24, '600');
-    ctx.fillText(fact.label, x, y + 70);
-  });
-}
-
-function drawInk(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  content: ShareContent,
-  p: Palette,
-) {
-  const pad = 72;
-  const inner = CARD_WIDTH - pad * 2;
-  const topPad = 64;
-  const bottomReserve = 110;
-
-  // Measure first - same even-gap rule as Warm.
-  const heroSize = fitFont(ctx, content.hero.value, inner, 190, display);
-  const capSize = fitFont(ctx, content.hero.caption, inner, 30, (s) =>
-    body(s, '600'),
-  );
-  const heroH = heroSize * 1.02 + capSize * 1.3;
-  const blocksH = 34 + MAP_H + heroH;
-  const gap = Math.max(
-    40,
-    (CARD_HEIGHT - topPad - bottomReserve - blocksH) / 2,
-  );
-
-  let y = topPad;
-  ctx.fillStyle = p.accent;
-  ctx.beginPath();
-  ctx.arc(pad + 16, y + 14, 16, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.font = mono(26, '600');
-  ctx.fillText(content.kicker.toUpperCase(), pad + 48, y);
-  y += 34 + gap;
-
-  drawMapBlock(ctx, map, y, p);
-  y += MAP_H + gap;
-
-  ctx.font = display(heroSize);
-  ctx.fillStyle = p.text;
-  ctx.fillText(content.hero.value, pad, y);
-
-  ctx.fillStyle = p.muted;
-  ctx.font = body(capSize, '600');
-  ctx.fillText(content.hero.caption.toUpperCase(), pad, y + heroSize * 1.02);
-}
-
-/**
- * Story: the Warm language recomposed for a 9:16 frame - kicker and
- * headline up top, the map in the middle, the hero number given the room
- * a phone screen offers, facts underneath. Even-gap rule as everywhere.
- */
-function drawStory(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  content: ShareContent,
-  p: Palette,
-) {
-  const pad = 84;
-  const inner = STORY_WIDTH - pad * 2;
-  const topPad = 140;
-  const bottomReserve = 150;
-
-  const mapW = inner;
-  const mapH = mapW / 2;
-
-  // Measure before drawing, same as Warm.
-  const size = fitFont(ctx, content.headline, inner, 112, display);
-  ctx.font = display(size);
-  const lines = wrap(ctx, content.headline, inner, 2);
-  const headlineH = lines.length * size * 1.06;
-  const heroSize = fitFont(ctx, content.hero.value, inner, 230, display);
-  const capSize = fitFont(ctx, content.hero.caption, inner, 34, (s) =>
-    body(s, '600'),
-  );
-  const heroH = heroSize * 1.02 + capSize * 1.4;
-  const factsH = 64 + 16 + 28;
-  const blocksH = 32 + headlineH + mapH + heroH + factsH;
-  const gap = Math.max(
-    44,
-    (STORY_HEIGHT - topPad - bottomReserve - blocksH) / 4,
-  );
-
-  let y = topPad;
-  ctx.fillStyle = p.accent;
-  ctx.font = mono(30, '600');
-  ctx.fillText(content.kicker.toUpperCase(), pad, y);
-  y += 32 + gap;
-
-  ctx.font = display(size);
-  ctx.fillStyle = p.text;
-  lines.forEach((line, i) => ctx.fillText(line, pad, y + i * size * 1.06));
-  y += headlineH + gap;
-
-  ctx.save();
-  roundedRect(ctx, pad, y, mapW, mapH, 44);
-  ctx.clip();
-  ctx.fillStyle = p.mapBg;
-  ctx.fillRect(pad, y, mapW, mapH);
-  drawMapContain(ctx, map, pad, y, mapW, mapH);
-  ctx.restore();
-  y += mapH + gap;
-
-  ctx.font = display(heroSize);
-  ctx.fillStyle = p.text;
-  ctx.fillText(content.hero.value, pad, y);
-  ctx.fillStyle = p.muted;
-  ctx.font = body(capSize, '600');
-  ctx.fillText(content.hero.caption.toUpperCase(), pad, y + heroSize * 1.02);
-  y += heroH + gap;
-
-  // The hero already owns its number; repeating it in the facts row read
-  // as a copy-paste mistake in the first render.
-  const facts = content.facts
-    .filter((fact) => fact.value !== content.hero.value)
-    .slice(0, 3);
-  const columnWidth = inner / Math.max(Math.min(facts.length, 3), 1);
-  facts.forEach((fact, i) => {
-    const x = pad + i * columnWidth;
-    ctx.fillStyle = p.text;
-    ctx.font = display(60);
-    ctx.fillText(fact.value, x, y);
-    ctx.fillStyle = p.muted;
-    ctx.font = body(26, '600');
-    ctx.fillText(fact.label, x, y + 78);
-  });
-}
-
-function drawEditorial(
-  ctx: CanvasRenderingContext2D,
-  map: HTMLImageElement,
-  content: ShareContent,
-  p: Palette,
-) {
-  // Full-bleed band: no rounding, no padding - the point of this one.
-  const bandHeight = 620;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, CARD_WIDTH, bandHeight);
-  ctx.clip();
-  ctx.fillStyle = p.mapBg;
-  ctx.fillRect(0, 0, CARD_WIDTH, bandHeight);
-  drawMapCover(ctx, map, 0, 0, CARD_WIDTH, bandHeight);
-  ctx.restore();
-
-  const pad = 72;
-  const inner = CARD_WIDTH - pad * 2;
-  let y = bandHeight + 64;
-
-  ctx.fillStyle = p.muted;
-  ctx.font = mono(24, '600');
-  ctx.fillText(content.kicker.toUpperCase(), pad, y);
-  y += 46;
-
-  const size = fitFont(ctx, content.headline, inner, 76, display);
-  ctx.font = display(size);
-  ctx.fillStyle = p.text;
-  const lines = wrap(ctx, content.headline, inner, 2);
-  lines.forEach((line, i) => ctx.fillText(line, pad, y + i * size * 1.05));
-  y += lines.length * size * 1.05 + 40;
-
-  ctx.strokeStyle = 'rgba(32,30,29,0.16)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(pad, y);
-  ctx.lineTo(CARD_WIDTH - pad, y);
-  ctx.stroke();
-  y += 46;
-
-  // 2×2 grid of facts.
-  const colWidth = inner / 2;
-  content.facts.slice(0, 4).forEach((fact, i) => {
-    const x = pad + (i % 2) * colWidth;
-    const rowY = y + Math.floor(i / 2) * 130;
-    ctx.fillStyle = p.text;
-    ctx.font = display(44);
-    ctx.fillText(fact.value, x, rowY);
-    ctx.fillStyle = p.muted;
-    ctx.font = body(23, '600');
-    ctx.fillText(fact.label, x, rowY + 56);
-  });
+  return canvas;
 }

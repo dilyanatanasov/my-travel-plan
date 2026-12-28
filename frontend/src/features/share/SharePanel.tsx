@@ -7,67 +7,47 @@ import {
   useUploadShareCardMutation,
 } from './shareApi';
 import { useToast } from '../../components/Toast/ToastProvider';
-import { downloadBlob } from '../../utils/exportMapImage';
-import {
-  renderShareCard,
-  findExportSvg,
-  canShareFiles,
-  CARD_WIDTH,
-  CARD_HEIGHT,
-  STORY_WIDTH,
-  STORY_HEIGHT,
-  type ShareStyle,
-  type ShareContent,
-} from '../../utils/shareCard';
-import MapExportCanvas, {
-  EXPORT_SVG_ID,
-} from '../../components/TravelMap/MapExportCanvas';
-import { useGetCountriesQuery, useGetVisitsQuery } from '../visits/visitsApi';
-import { useGetFlightStatsQuery } from '../flights/flightsApi';
+import { useGetCountriesQuery, useGetHomeCountryQuery, useGetVisitsQuery } from '../visits/visitsApi';
+import { useGetFlightsQuery } from '../flights/flightsApi';
 import { useAuth, useResendVerificationMutation } from '../auth/authApi';
 import { track } from '../../lib/analytics';
+import { buildPeriodStory, listPeriods } from './studio/buildStory';
+import { createFilm } from './studio/film';
+import { availablePosters, renderPosterCanvas } from './studio/posters';
+import { previewPng } from './studio/pngBlob';
+import FilmView from './studio/FilmView';
+import PosterView from './studio/PosterView';
+import ChipRow from './studio/ChipRow';
+import Segmented from './studio/Segmented';
+import type { PosterFormat, PosterId } from './studio/types';
 
-const STYLES: { id: ShareStyle; label: string; hint: string }[] = [
-  { id: 'warm', label: 'Warm', hint: 'Cream and terracotta' },
-  { id: 'ink', label: 'Ink', hint: 'Dark, one big number' },
-  { id: 'editorial', label: 'Editorial', hint: 'Full-bleed map' },
-  // Promoted from the trip card by request ("add this ticket version to
-  // the normal also", 2026-08-14).
-  { id: 'ticket', label: 'Ticket', hint: 'Boarding pass' },
-  // 9:16 - fills an Instagram/WhatsApp story instead of letterboxing.
-  { id: 'story', label: 'Story', hint: 'Tall, for stories' },
-];
+const POSTER_LABELS: Record<PosterId, string> = {
+  orbit: 'Orbit',
+  contrails: 'Contrails',
+  collection: 'Collection',
+  departures: 'Departures',
+  trip: 'One trip',
+};
 
 function SharePanel() {
-  const [style, setStyle] = useState<ShareStyle>('warm');
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isRendering, setIsRendering] = useState(true);
-  const [renderError, setRenderError] = useState<string | null>(null);
-  // Bumped to force the render effect to run again after a failure.
-  const [retryToken, setRetryToken] = useState(0);
-
-  // Held so the buttons can act on exactly what is on screen, rather than
-  // rendering a second time and risking a different result.
-  const blobRef = useRef<Blob | null>(null);
+  const [period, setPeriod] = useState<string | null>(null);
+  const [view, setView] = useState<'poster' | 'film'>('poster');
+  const [poster, setPoster] = useState<PosterId>('orbit');
+  const [format, setFormat] = useState<PosterFormat>('post');
 
   const { user, isGuest } = useAuth();
   const { showToast } = useToast();
-  const { data: visits = [], isLoading: visitsLoading } = useGetVisitsQuery();
-  // Only for the "% of the world" math on the flightless card variant.
-  const { data: allCountries = [] } = useGetCountriesQuery();
-  const totalCountries = allCountries.length;
-  const { data: flightStats, isLoading: statsLoading } = useGetFlightStatsQuery();
-  const isLoadingData = visitsLoading || statsLoading;
+  const { data: visits, isLoading: visitsLoading } = useGetVisitsQuery();
+  const { data: countries, isLoading: countriesLoading } = useGetCountriesQuery();
+  const { data: journeys, isLoading: journeysLoading } = useGetFlightsQuery();
+  const { data: home, isLoading: homeLoading } = useGetHomeCountryQuery();
+  const isLoadingData = visitsLoading || countriesLoading || journeysLoading || homeLoading;
   const { data: shareStatus } = useGetShareStatusQuery(undefined, {
     skip: isGuest,
   });
   const [enableShare, { isLoading: isEnabling }] = useEnableShareMutation();
   const [disableShare, { isLoading: isDisabling }] = useDisableShareMutation();
   const [uploadShareCard] = useUploadShareCardMutation();
-  // Latest token for the render effect, which must not re-render the card
-  // when sharing is toggled - only when the card itself would change.
-  const shareTokenRef = useRef<string | null>(null);
-  shareTokenRef.current = shareStatus?.shareToken ?? null;
   const [resendVerification, { isLoading: isResending }] =
     useResendVerificationMutation();
   // One send per panel visit - the server throttles too, but the button
@@ -86,191 +66,61 @@ function SharePanel() {
     }
   };
 
-  const countriesCount = visits.filter((visit) => {
-    const type = visit.visitType || 'trip';
-    return type === 'trip' || type === 'home' || type === 'lived';
-  }).length;
+  const input = useMemo(
+    () => ({
+      journeys: journeys ?? [],
+      countries: countries ?? [],
+      visits: visits ?? [],
+      homeIso2: home?.country?.isoCode2 ?? null,
+    }),
+    [journeys, countries, visits, home],
+  );
+  const periods = useMemo(() => listPeriods(input), [input]);
+  // The chosen year can vanish when its last trip is deleted.
+  const activePeriod = periods.find((p) => p.key === period)?.key ?? periods[0]?.key ?? 'all';
+  const story = useMemo(() => buildPeriodStory(input, activePeriod), [input, activePeriod]);
+  const styles = useMemo(() => availablePosters(story), [story]);
+  const activePoster = styles.includes(poster) ? poster : (styles[0] ?? 'orbit');
+  const canFilm = story.trips.length > 0;
+  const activeView = canFilm ? view : 'poster';
+
   const hasSomethingToShow =
-    countriesCount > 0 || (flightStats?.totalFlights ?? 0) > 0;
-
-  const content = useMemo<ShareContent>(() => {
-    // Bonus territories stay out of the brag: "21 countries" must survive
-    // a fact-check by the friend it was sent to.
-    const countries = visits.filter((visit) => {
-      const type = visit.visitType || 'trip';
-      if (visit.country?.isTerritory) return false;
-      return type === 'trip' || type === 'home' || type === 'lived';
-    }).length;
-
-    const km = Math.round(flightStats?.totalDistanceKm ?? 0);
-    const flights = flightStats?.totalFlights ?? 0;
-    const airports = flightStats?.uniqueAirports ?? 0;
-    const earths = flightStats?.earthCircumferences ?? 0;
-
-    const kicker = `${new Date().getFullYear()} · myContrail`;
-    const headline = `${countries} ${countries === 1 ? 'country' : 'countries'} and counting`;
-    const passenger = user?.displayName ?? null;
-
-    /*
-      A card full of zeros undersells a real traveller: someone who came by
-      bus, train or ship has countries worth bragging about and no flights at
-      all. So the card celebrates whichever story exists - flights when they
-      are logged, the country tally when they are not.
-    */
-    if (flights === 0) {
-      const transit = visits.filter((v) => v.visitType === 'transit').length;
-      const worldPercent =
-        totalCountries > 0
-          ? Math.round((countries / totalCountries) * 1000) / 10
-          : 0;
-      return {
-        kicker,
-        headline,
-        passenger,
-        hero: {
-          value: String(countries),
-          caption: `${countries === 1 ? 'country' : 'countries'} · ${worldPercent}% of the world`,
-        },
-        facts: [
-          { label: 'countries visited', value: String(countries) },
-          { label: 'of the world', value: `${worldPercent}%` },
-          { label: 'passed through', value: String(transit) },
-          {
-            label: 'still to see',
-            value: String(Math.max(totalCountries - countries, 0)),
-          },
-        ],
-      };
-    }
-
-    return {
-      kicker,
-      headline,
-      passenger,
-      hero: {
-        value: km.toLocaleString(),
-        caption: `kilometres · ${countries} countries · ${airports} airports`,
-      },
-      facts: [
-        { label: 'kilometres flown', value: km.toLocaleString() },
-        { label: 'flights logged', value: String(flights) },
-        { label: 'times around Earth', value: `${earths.toFixed(1)}×` },
-        { label: 'airports touched', value: String(airports) },
-      ],
-    };
-  }, [visits, flightStats, totalCountries, user?.displayName]);
-
-  /*
-    Render the card whenever the style or the numbers change. The resulting
-    PNG is both the preview and the file the buttons hand over, so what is on
-    screen and what gets posted cannot drift apart.
-  */
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl: string | null = null;
-
-    const render = async () => {
-      if (isLoadingData || !hasSomethingToShow) return;
-      setIsRendering(true);
-      setRenderError(null);
-
-      /*
-        Poll for the off-screen canvas rather than assuming it exists after
-        one frame - react-simple-maps builds its <svg> asynchronously, and a
-        permanent error here is why the first visit to Share could once show
-        a card with no map. Shared with the trip dialog.
-      */
-      const svg = await findExportSvg(EXPORT_SVG_ID, () => cancelled);
-      if (cancelled) return;
-      if (!svg) {
-        setRenderError('The map is still loading - reopen Share in a moment.');
-        setIsRendering(false);
-        return;
-      }
-
-      try {
-        const blob = await renderShareCard(svg, content, style);
-        if (cancelled) return;
-        // Which style, and whether share is used at all - style name only.
-        track('share_render', { style });
-        blobRef.current = blob;
-        // Keep the stored card in step with what just rendered, so the link
-        // preview shows the map people will actually see. Fire-and-forget:
-        // a failed upload only means the preview stays one render behind.
-        if (shareTokenRef.current) {
-          void uploadShareCard(blob);
-        }
-        objectUrl = URL.createObjectURL(blob);
-        setPreviewUrl(objectUrl);
-      } catch (error) {
-        if (!cancelled) {
-          setRenderError(
-            error instanceof Error ? error.message : 'Could not draw the card',
-          );
-        }
-      } finally {
-        if (!cancelled) setIsRendering(false);
-      }
-    };
-
-    void render();
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [
-    content,
-    style,
-    retryToken,
-    isLoadingData,
-    hasSomethingToShow,
-    uploadShareCard,
-  ]);
-
-  const filename = `contrail-${style}.png`;
-
-  const handleDownload = useCallback(() => {
-    if (!blobRef.current) return;
-    downloadBlob(blobRef.current, filename);
-    track('share_action', { kind: 'download' });
-    showToast('Image saved', { tone: 'success' });
-  }, [filename, showToast]);
-
-  const handleShare = useCallback(async () => {
-    const blob = blobRef.current;
-    if (!blob) return;
-
-    const file = new File([blob], filename, { type: 'image/png' });
-
-    /*
-      The native sheet is the only route to Instagram and Stories: neither has
-      a web endpoint that accepts an image, so "share to Instagram" on the web
-      is always download-then-post. On a phone this opens the real sheet with
-      Instagram, WhatsApp and the rest in it.
-    */
-    if (canShareFiles(file)) {
-      try {
-        await navigator.share({
-          files: [file],
-          // Reads naturally as "my Contrail map" while spelling the brand.
-          title: 'myContrail map',
-          text: content.headline,
-        });
-        // How people share - the kind of action, never the content.
-        track('share_action', { kind: 'native_sheet' });
-        return;
-      } catch (error) {
-        // A cancelled sheet throws AbortError; that is not a failure.
-        if ((error as Error)?.name === 'AbortError') return;
-      }
-    }
-
-    handleDownload();
-    showToast('Saved - post it from your gallery', { durationMs: 6000 });
-  }, [content.headline, filename, handleDownload, showToast]);
+    periods.some((p) => p.key !== 'all') || story.countries.length > 0 || story.trips.length > 0;
+  const headline = `${story.countries.length} ${
+    story.countries.length === 1 ? 'country' : 'countries'
+  } ${story.period}`;
 
   const token = shareStatus?.shareToken ?? null;
   const shareUrl = token ? `${window.location.origin}/s/${token}` : null;
+
+  const render = useCallback(
+    () => renderPosterCanvas(activePoster, story, format),
+    [activePoster, story, format],
+  );
+  const load = useCallback(() => createFilm(story), [story]);
+
+  /*
+    The public link's preview is the poster last looked at. It is always the
+    4:5 one, because link previews crop a tall picture. Best effort: when it
+    fails, the preview just stays one poster behind.
+  */
+  const drawnRef = useRef<HTMLCanvasElement | null>(null);
+  const uploadPreview = useCallback(async () => {
+    try {
+      const canvas =
+        drawnRef.current ?? (await renderPosterCanvas(activePoster, story, 'post'));
+      await uploadShareCard(await previewPng(canvas));
+    } catch {
+      /* see above */
+    }
+  }, [activePoster, story, uploadShareCard]);
+  useEffect(() => {
+    drawnRef.current = null;
+  }, [render]);
+  const handleDrawn = (canvas: HTMLCanvasElement) => {
+    drawnRef.current = format === 'post' ? canvas : null;
+    if (token) void uploadPreview();
+  };
 
   const handleToggleLink = async () => {
     try {
@@ -283,11 +133,8 @@ function SharePanel() {
       } else {
         const result = await enableShare().unwrap();
         track('share_action', { kind: 'link_created' });
-        // The link is live from this moment, so give its preview the card
-        // that is already on screen rather than waiting for a re-render.
-        if (blobRef.current) {
-          void uploadShareCard(blobRef.current);
-        }
+        // The link is live from this moment, so give its preview a picture.
+        void uploadPreview();
         await navigator.clipboard
           ?.writeText(`${window.location.origin}/s/${result.shareToken}`)
           .catch(() => undefined);
@@ -314,7 +161,7 @@ function SharePanel() {
   if (isLoadingData) {
     return (
       <div className="max-w-md mx-auto">
-        <div className="aspect-[4/5] rounded-2xl border border-line bg-surface-sunken animate-pulse" />
+        <div className="aspect-[4/5] rounded-2xl bg-surface-sunken animate-pulse" />
       </div>
     );
   }
@@ -324,105 +171,74 @@ function SharePanel() {
       <div className="max-w-md mx-auto bg-surface border border-line rounded-2xl px-6 py-12 text-center shadow-sm">
         <h3 className="text-base font-semibold text-ink">Nothing to share yet</h3>
         <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
-          Mark a country on the map or log a flight, and your card appears here
-          ready to post.
+          Mark a country on the map or log a flight, and your poster appears
+          here ready to post.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5 max-w-md mx-auto">
-      {/* Off-screen source for the card. */}
-      {/* Ink is a dark card, so its map has to be the dark palette. */}
-      {/* Always 2:1: a taller canvas was tried (2026-08-14) and just baked
-          ocean into the image - the framing zoom is pinned by the data's
-          longitude span, so extra height cannot fill with land. The card
-          layouts are shaped around the 2:1 source instead. */}
-      <MapExportCanvas theme={style === 'ink' ? 'dark' : 'light'} />
+    <div className="space-y-4 max-w-md mx-auto">
+      {canFilm && (
+        <Segmented
+          label="What to share"
+          value={activeView}
+          onChange={setView}
+          options={[
+            { value: 'poster', label: 'Poster' },
+            { value: 'film', label: 'Film' },
+          ]}
+        />
+      )}
 
-      <div className="flex gap-2">
-        {STYLES.map((option) => {
-          const isActive = style === option.id;
-          return (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => setStyle(option.id)}
-              aria-pressed={isActive}
-              className={`flex-1 min-h-11 px-2 rounded-xl text-sm font-medium border transition-colors
-                focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                isActive
-                  ? 'bg-brand-600 text-white border-brand-600'
-                  : 'bg-surface text-ink border-line hover:bg-surface-sunken'
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-      <p className="text-xs text-ink-subtle -mt-3">
-        {STYLES.find((s) => s.id === style)?.hint} · exports at{' '}
-        {style === 'story' ? `${STORY_WIDTH}×${STORY_HEIGHT}` : `${CARD_WIDTH}×${CARD_HEIGHT}`}
-      </p>
+      {periods.length > 1 && (
+        <ChipRow
+          label="Which year"
+          value={activePeriod}
+          options={periods.map((p) => ({ value: p.key, label: p.label }))}
+          onChange={setPeriod}
+        />
+      )}
 
-      {/*
-        The frame reserves the export's own aspect before the first render
-        lands, so switching styles does not shunt the buttons up and down
-        the page - and a 9:16 story is not squeezed into a 4:5 box.
-      */}
-      <div
-        className={`relative ${
-          style === 'story' ? 'aspect-[9/16] max-w-xs mx-auto' : 'aspect-[4/5]'
-        } rounded-2xl overflow-hidden border border-line bg-surface-sunken shadow-md`}
-      >
-        {previewUrl && (
-          <img
-            src={previewUrl}
-            alt={`Preview: ${content.headline}`}
-            className="w-full h-full object-cover"
+      {activeView === 'film' ? (
+        <FilmView
+          load={load}
+          style="year-film"
+          label={`Film of ${story.title}: ${headline}`}
+          filename={`contrail-${activePeriod}`}
+          shareTitle="myContrail film"
+          shareText={headline}
+        />
+      ) : (
+        <>
+          <PosterView
+            render={render}
+            style={activePoster}
+            tall={format === 'story'}
+            alt={`${POSTER_LABELS[activePoster]} poster: ${headline}`}
+            filename={`contrail-${activePeriod}-${activePoster}.png`}
+            shareTitle="myContrail map"
+            shareText={headline}
+            onDrawn={handleDrawn}
           />
-        )}
-        {((isRendering && !previewUrl) || renderError) && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-surface-sunken/80 text-sm text-ink-muted px-6 text-center">
-            <span>{renderError ?? 'Drawing your card…'}</span>
-            {/* A dead end is worse than a slow render: always offer the retry. */}
-            {renderError && (
-              <button
-                type="button"
-                onClick={() => setRetryToken((n) => n + 1)}
-                className="min-h-10 px-4 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
-              >
-                Try again
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={!previewUrl}
-          className="flex-1 min-h-12 rounded-xl bg-brand-600 text-white font-semibold
-            hover:bg-brand-700 disabled:opacity-50
-            focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          Share
-        </button>
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={!previewUrl}
-          className="flex-1 min-h-12 rounded-xl border border-brand-600 text-brand-700 font-semibold
-            hover:bg-brand-50 disabled:opacity-50
-            focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          Save image
-        </button>
-      </div>
+          <ChipRow
+            label="Poster style"
+            value={activePoster}
+            options={styles.map((id) => ({ value: id, label: POSTER_LABELS[id] }))}
+            onChange={setPoster}
+          />
+          <Segmented
+            label="Shape"
+            value={format}
+            onChange={setFormat}
+            options={[
+              { value: 'post', label: 'Post' },
+              { value: 'story', label: 'Story' },
+            ]}
+          />
+        </>
+      )}
 
       {/*
         The image is free for everyone - it is how the app spreads. The public
@@ -502,7 +318,7 @@ function SharePanel() {
                   {[
                     {
                       label: 'X',
-                      href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(content.headline)}`,
+                      href: `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(headline)}`,
                     },
                     {
                       label: 'Facebook',
@@ -510,7 +326,7 @@ function SharePanel() {
                     },
                     {
                       label: 'WhatsApp',
-                      href: `https://wa.me/?text=${encodeURIComponent(`${content.headline} ${shareUrl}`)}`,
+                      href: `https://wa.me/?text=${encodeURIComponent(`${headline} ${shareUrl}`)}`,
                     },
                   ].map((intent) => (
                     <button

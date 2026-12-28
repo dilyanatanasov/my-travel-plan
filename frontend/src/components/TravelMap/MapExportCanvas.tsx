@@ -71,13 +71,6 @@ interface MapExportCanvasProps {
    * visit colours) — framed on its own legs.
    */
   journey?: FlightJourney;
-  /**
-   * Frame ONE leg instead of the whole journey (animated video camera,
-   * 2026-08-18): the video captures a scene per leg, so a 35 km drive
-   * gets its own sharp close-up instead of a speck on the continental
-   * frame. 1-based legOrder; null/undefined frames the whole journey.
-   */
-  focusLegOrder?: number | null;
   /** Distinct id so a trip canvas cannot collide with the map-card one. */
   svgId?: string;
   /**
@@ -92,7 +85,6 @@ function MapExportCanvas({
   theme,
   height = EXPORT_HEIGHT,
   journey,
-  focusLegOrder,
   svgId,
   inline,
 }: MapExportCanvasProps) {
@@ -112,7 +104,6 @@ function MapExportCanvas({
       <MapExportCanvasInner
         height={height}
         journey={journey}
-        focusLegOrder={focusLegOrder}
         svgId={svgId}
         inline={inline}
       />
@@ -132,13 +123,11 @@ const NO_COUNTRIES: Country[] = [];
 function MapExportCanvasInner({
   height,
   journey,
-  focusLegOrder,
   svgId,
   inline,
 }: {
   height: number;
   journey?: FlightJourney;
-  focusLegOrder?: number | null;
   svgId?: string;
   inline?: boolean;
 }) {
@@ -276,17 +265,6 @@ function MapExportCanvasInner({
   const terrainVersion = useTerrainRoutes(terrainRequests);
 
   const framing = useMemo(() => {
-    // Scene capture: one leg fills the frame - endpoints plus its
-    // terrain waypoints, so a routed detour stays inside the shot.
-    if (journey && focusLegOrder != null) {
-      const leg = (journey.legs ?? []).find(
-        (l) => l.legOrder === focusLegOrder,
-      );
-      const scenePoints = leg ? legFramingPoints(leg) : [];
-      if (scenePoints.length > 0) {
-        return fitToPoints(scenePoints as LonLat[], { maxZoom: 48, fill: 0.6 });
-      }
-    }
     const points: LonLat[] = journey
       ? (journey.legs ?? []).flatMap((leg) => legFramingPoints(leg) as LonLat[])
       : airports.map((a) => [a.longitude, a.latitude]);
@@ -312,8 +290,7 @@ function MapExportCanvasInner({
     countryDisplayMap,
     countryCentroids,
     journey,
-    focusLegOrder,
-    terrainVersion,
+      terrainVersion,
   ]);
 
   /*

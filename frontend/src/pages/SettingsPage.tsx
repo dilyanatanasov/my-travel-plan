@@ -10,7 +10,7 @@ import {
   useDeleteAccountMutation,
   useForgotPasswordMutation,
 } from '../features/auth/authApi';
-import { downloadBlob } from '../utils/exportMapImage';
+import { downloadBlob } from '../utils/downloadBlob';
 import {
   useGetCountriesQuery,
   useGetVisitsQuery,
