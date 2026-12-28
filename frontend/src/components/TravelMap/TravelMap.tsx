@@ -64,6 +64,10 @@ import RouteChooser from './RouteChooser';
 import StopDetailCard from './StopDetailCard';
 import type { AggregatedRoute } from '../FlightMap/routeUtils';
 import { fitToPoints, keepWorldInView, type LonLat } from './fitBounds';
+import { useTripEntry } from '../../features/tripEntry/useTripEntry';
+import TripEntryLayer from '../../features/tripEntry/TripEntryLayer';
+import TripEntrySheet from '../../features/tripEntry/TripEntrySheet';
+import AddFlightButton from '../../features/tripEntry/AddFlightButton';
 
 
 const MIN_ZOOM = 1;
@@ -102,9 +106,11 @@ function isOnMap(target: EventTarget): boolean {
 interface TravelMapProps {
   /** A section is over the whole map, which stays mounted but hidden. */
   isCovered?: boolean;
+  /** Opens the full journey form, for what adding on the map leaves out. */
+  onOpenJourneyForm?: () => void;
 }
 
-function TravelMap({ isCovered = false }: TravelMapProps) {
+function TravelMap({ isCovered = false, onOpenJourneyForm }: TravelMapProps) {
   // Data queries
   const { data: visits = [] } = useGetVisitsQuery();
   const { data: countries = [] } = useGetCountriesQuery();
@@ -232,7 +238,11 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
   } | null>(null);
 
   const isDesktop = useIsDesktop();
+  /** Adding a flight on the map: one more card in the shared berth. */
+  const entry = useTripEntry({ flights, visits, countries });
+  const { close: closeEntry, open: openEntrySheet } = entry;
   const closeCards = useCallback(() => {
+    closeEntry();
     // On a phone the layers panel is one more card over the map.
     if (!isDesktop) setIsControlPanelOpen(false);
     setCountryCard(null);
@@ -241,7 +251,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
     // The tooltip follows the cursor's LAST hover, and deselecting does
     // not re-fire hover events, so it would stay glued to the pointer.
     setHoveredRoute(null);
-  }, [isDesktop]);
+  }, [isDesktop, closeEntry]);
   const openCountryCard = useCallback(
     (card: OpenCountryCard) => {
       closeCards();
@@ -431,6 +441,8 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
       const consumed = clickConsumedRef.current;
       clickConsumedRef.current = false;
       if (consumed || wasDragRef.current || !isOnMap(event.target)) return;
+      // A stray tap must not throw away a trip that is half written.
+      if (entryRef.current.isOpen && entryRef.current.text) return;
       closeCards();
     },
     [closeCards],
@@ -457,7 +469,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
     // The replay owns the map while it runs — same rule the countries
     // follow. Selecting a route mid-replay stacked a second highlighted
     // journey on top of the narration.
-    if (replay.isActive) return;
+    if (replay.isActive || entry.isOpen) return;
     // Stops the container handler below from immediately clearing what this
     // click just selected.
     clickConsumedRef.current = true;
@@ -469,13 +481,22 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
       return bDate - aDate;
     })[0];
     selectJourney(journey ?? null);
-  }, [replay.isActive, selectJourney]);
+  }, [entry.isOpen, replay.isActive, selectJourney]);
+
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
 
   /** Marker tap opens the stop card - gesture-guarded, berth-exclusive. */
   const handleSelectStop = useCallback(
     (stops: Airport[]) => {
       if (wasDragRef.current || replay.isActive || stops.length === 0) return;
       clickConsumedRef.current = true;
+      if (entryRef.current.isOpen) {
+        // The globe has no layer of its own for this; its stops still count.
+        const airport = stops.find((stop) => stop.id > 0);
+        if (airport) entryRef.current.addStop(airport);
+        return;
+      }
       closeCards();
       setOpenStop(stops);
     },
@@ -594,7 +615,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
       countryByIsoCode,
       visitByCountryId,
       onAdd: handleAddCountry,
-      isBlocked: Boolean(selectedJourney) || replay.isActive,
+      isBlocked: Boolean(selectedJourney) || replay.isActive || entry.isOpen,
       isReading:
         openStop !== null ||
         (isControlPanelOpen && !isDesktop) ||
@@ -710,7 +731,11 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
     !canHover &&
       !replay.isActive &&
       Boolean(
-        openCountry || openStop || selectedJourney || isPhonePanelOpen,
+        openCountry ||
+          openStop ||
+          selectedJourney ||
+          isPhonePanelOpen ||
+          entry.isOpen,
       ),
     closeCards,
   );
@@ -749,6 +774,13 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
     selectJourney(journey);
     clearFocus();
   }, [focusedJourneyId, flights, clearFocus, selectJourney]);
+
+  // A journey that was undone or deleted has nothing left to show.
+  useEffect(() => {
+    setSelectedJourney((current) =>
+      current && !flights.some((f) => f.id === current.id) ? null : current,
+    );
+  }, [flights]);
 
   // Highlighted airports: every stop on a selected journey, otherwise the two
   // ends of whatever route is hovered.
@@ -814,6 +846,50 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
   const effectiveCenter = hasMovedMap ? center : openingCenter;
   const effectiveZoom = hasMovedMap ? zoom : openingZoom;
 
+  /*
+    While a flight is being added the camera follows it: first to where trips
+    usually start, then to hold the route above the sheet. Screen pixels
+    become degrees through the projection's scale.
+  */
+  const entryFormRef = useRef<HTMLFormElement>(null);
+  const entryMarks =
+    entry.stops.length > 0 ? entry.stops : entry.home ? [entry.home] : [];
+  const entryStopsKey = entryMarks.map((stop) => stop.id).join('-');
+  useEffect(() => {
+    if (!entry.isOpen) return;
+    const points = entryMarks.map(
+      (stop): LonLat => [Number(stop.longitude), Number(stop.latitude)],
+    );
+    const framing = fitToPoints(points, {
+      maxZoom: isNarrow ? 7 : 5,
+      fill: isNarrow ? 0.6 : 0.4,
+    });
+    if (!framing) return;
+    // On a phone the sheet covers the lower map, so the route goes above it.
+    const sheet = entryFormRef.current?.offsetParent;
+    const open =
+      isNarrow && sheet instanceof HTMLElement ? sheet.offsetTop : height;
+    const perPx = 180 / Math.PI / scale;
+    const lats = points.map((point) => point[1]);
+    const tall = (Math.max(...lats) - Math.min(...lats)) / perPx;
+    const fitted = Math.min(framing.zoom, (open * 0.6) / Math.max(tall, 1));
+    const zoomTo = Math.max(fitted, 1);
+    const degrees = ((height - open) / 2 / zoomTo) * perPx;
+    handleSearchFrame(
+      [framing.center[0], Math.max(framing.center[1] - degrees, -80)],
+      zoomTo,
+    );
+    // The keys stand for the stops and for the sheet's height; resizing the
+    // window alone should not move the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    entry.isOpen,
+    entryStopsKey,
+    entry.isReady,
+    entry.question?.key,
+    handleSearchFrame,
+  ]);
+
   const showJourney = (journeyId: number) => {
     const journey = flights.find((f) => f.id === journeyId);
     if (journey) selectJourney(journey);
@@ -874,6 +950,26 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
       journey={selectedJourney}
       onClose={closeCards}
       onShare={() => setShareJourney(selectedJourney)}
+    />
+  );
+
+  const entrySheet = entry.isOpen && (
+    <TripEntrySheet
+      entry={entry}
+      focusField={canHover}
+      formRef={entryFormRef}
+      onMoreOptions={onOpenJourneyForm}
+    />
+  );
+  const addFlightButton = !entry.isOpen && !replay.isActive && (
+    <AddFlightButton
+      yieldOnMobile={Boolean(
+        countryCard || openStop || selectedJourney || isPhonePanelOpen,
+      )}
+      onClick={() => {
+        closeCards();
+        openEntrySheet();
+      }}
     />
   );
 
@@ -939,8 +1035,10 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
             replay={replayForUi}
             onCountryClick={handleCountryClick}
             onCountryLongPress={handleCountryLongPress}
-            detailCard={countryDetailCard || stopDetailCard || undefined}
-            selectedJourney={selectedJourney}
+            detailCard={
+              entrySheet || countryDetailCard || stopDetailCard || undefined
+            }
+            selectedJourney={entry.draft ?? selectedJourney}
             onSelectRoute={handleSelectRoute}
             onPressStart={handlePointerDownCapture}
             onMapClick={handleContainerClick}
@@ -956,6 +1054,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
             homeCenter={openingCenter}
           />
         </LazyBoundary>
+        {addFlightButton}
         {shareDialog}
       </>
     );
@@ -1029,7 +1128,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
             onCentroids={handleCentroids}
             onCountryLongPress={replay.isActive ? undefined : handleCountryLongPress}
             landedIsoCode={landedIsoCode}
-            blinkIsoCode={searchBlinkIso}
+            blinkIsoCode={searchBlinkIso ?? entry.celebratedIso}
           />
 
           {/* Flight Routes */}
@@ -1050,7 +1149,9 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
                 onSelect={handleSelectRoute}
                 onAmbiguous={handleAmbiguousTap}
                 sizeScale={markerScale}
-                faded={Boolean(selectedJourney) || replay.isActive}
+                faded={
+                  Boolean(selectedJourney) || replay.isActive || entry.isOpen
+                }
               />
               {(replay.current ?? selectedJourney) && (
                 <JourneyHighlight
@@ -1089,7 +1190,7 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
           )}
 
           {/* Airport Markers */}
-          {settings.showAirports && settings.showFlights && (
+          {settings.showAirports && settings.showFlights && !entry.isOpen && (
             <AirportMarkers
               airports={replay.isActive ? replayAirports : visibleAirports}
               visitCounts={airportVisitCounts}
@@ -1098,6 +1199,33 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
               popIata={replay.isActive ? popAirport?.iata : undefined}
               popKey={popAirport?.key}
               onSelectStop={replay.isActive ? undefined : handleSelectStop}
+            />
+          )}
+
+          {/* Adding a flight: the route so far, and the places to tap next. */}
+          {entry.draft && (
+            <JourneyHighlight
+              journey={entry.draft}
+              legDurationSeconds={3.5}
+              sizeScale={markerScale}
+            />
+          )}
+          {entry.isOpen && (
+            <TripEntryLayer
+              ownAirports={airports}
+              stops={entryMarks}
+              sizeScale={markerScale}
+              wasDragRef={wasDragRef}
+              onPick={({ code, airport }) => {
+                clickConsumedRef.current = true;
+                if (airport) entry.addStop(airport);
+                else void entry.addByCode(code);
+              }}
+              onMiss={(onLand) => {
+                if (!onLand) return;
+                clickConsumedRef.current = true;
+                entry.setNotice('No airport dot there. Zoom in, or type the city');
+              }}
             />
           )}
 
@@ -1141,7 +1269,8 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
         </div>
       )}
 
-      {!replay.isActive && (
+      {/* On a phone, adding a flight has the map to itself. */}
+      {!replay.isActive && (isDesktop || !entry.isOpen) && (
         <MapTopControls
           countries={countries}
           countryCentroids={countryCentroids}
@@ -1183,7 +1312,8 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
           countryDetailCard ||
             stopDetailCard ||
             selectedJourneyCard ||
-            isPhonePanelOpen,
+            isPhonePanelOpen ||
+            entry.isOpen,
         )}
         extraTool={!replay.isActive ? <ReplayControl replay={replayForUi} compact /> : null}
         bottomTool={
@@ -1238,6 +1368,8 @@ function TravelMap({ isCovered = false }: TravelMapProps) {
       />
 
       {selectedJourneyCard}
+      {entrySheet}
+      {addFlightButton}
 
       {shareDialog}
 

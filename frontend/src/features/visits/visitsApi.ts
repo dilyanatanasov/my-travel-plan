@@ -107,6 +107,7 @@ export const visitsApi = apiSlice.injectEndpoints({
 export const {
   useGetCountriesQuery,
   useGetVisitsQuery,
+  useLazyGetVisitsQuery,
   useGetHomeCountryQuery,
   useAddVisitMutation,
   useUpdateVisitMutation,
