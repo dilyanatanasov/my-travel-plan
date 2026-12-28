@@ -1,7 +1,6 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useMapContext, useZoomPanContext } from 'react-simple-maps';
 import {
-  calculateArcPath,
   getZoomAdjustedSize,
   roundedPolylinePath,
   polylineScreenLength,
@@ -14,7 +13,15 @@ import {
   type TerrainRequest,
 } from '../../lib/terrainRoute';
 import { useTerrainRoutes } from '../../hooks/useTerrainRoutes';
-import { buildFlightTimeline } from './flightTimeline';
+import { buildFlightTimeline, delayTrail } from './flightTimeline';
+import {
+  ARRIVAL_RING_RADIUS,
+  ARRIVAL_RING_SECONDS,
+  ARRIVAL_STOP_RADIUS,
+  CLIMB,
+  CONTRAIL_LAYERS,
+  isAirborne,
+} from './flightMotion';
 import { useMapColors } from '../../theme/mapColors';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { FlightJourney } from '../../types';
@@ -22,7 +29,7 @@ import type { FlightJourney } from '../../types';
 // The glyphs live in lib/planeSprite, shared with the canvas video
 // renderers so every surface drives the same vehicles.
 import VehicleGlyph from './VehicleGlyph';
-import { VEHICLE_INK, HALO_COLOR } from '../../lib/planeSprite';
+import { PLANE_PATH, VEHICLE_INK, HALO_COLOR } from '../../lib/planeSprite';
 import { legEndpoints, legMode } from './routeUtils';
 
 interface JourneyHighlightProps {
@@ -79,14 +86,7 @@ function JourneyHighlight({
     ambient mode kept working. begin="indefinite" + beginElement() on mount
     pins every animation's t=0 to the moment its journey appears.
   */
-  type Beginable = SVGElement & { beginElement: () => void };
-  const motionRef = useRef<Beginable | null>(null);
-  const altitudeRef = useRef<Beginable | null>(null);
-  const trailDrawRef = useRef<Beginable | null>(null);
-  const trailFadeRef = useRef<Beginable | null>(null);
-  // One per leg on mixed-mode journeys: the glyph-swap opacity animates
-  // share the same clock, so they begin in the same batch.
-  const swapRefs = useRef<(Beginable | null)[]>([]);
+  const animatedRef = useRef<SVGGElement | null>(null);
 
   const legs = [...(journey.legs ?? [])].sort((a, b) => a.legOrder - b.legOrder);
 
@@ -124,20 +124,18 @@ function JourneyHighlight({
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const refs = [
-        motionRef.current,
-        altitudeRef.current,
-        trailDrawRef.current,
-        trailFadeRef.current,
-        ...swapRefs.current,
-      ];
-      for (const element of refs) {
-        try {
-          element?.beginElement();
-        } catch {
-          /* detached mid-switch; the next mount will begin it */
-        }
-      }
+      // One batch, so every clock below shares the same zero.
+      animatedRef.current
+        ?.querySelectorAll<SVGAnimationElement>(
+          'animate, animateMotion, animateTransform',
+        )
+        .forEach((element) => {
+          try {
+            element.beginElement();
+          } catch {
+            /* detached mid-switch; the next mount will begin it */
+          }
+        });
     });
     return () => cancelAnimationFrame(frame);
     // terrainVersion: when the router reroutes a leg mid-animation the
@@ -164,6 +162,7 @@ function JourneyHighlight({
     known up front — the single plane needs one continuous path, not one per
     leg.
   */
+  const flownPairs = new Map<string, number>();
   const drawn = legs
     .map((leg) => {
       const endpoints = legEndpoints(leg);
@@ -173,21 +172,42 @@ function JourneyHighlight({
       const to = projection([Number(arr.longitude), Number(arr.latitude)]);
       if (!from || !to) return null;
       const mode = legMode(leg);
+      const [x1, y1] = from as [number, number];
+      const [x2, y2] = to as [number, number];
       // A land leg draws as a straight chord - things on the ground do
       // not bow through the sky - unless the terrain router has found
       // the way around a coastline, in which case it follows that.
-      let pathD = calculateArcPath(
-        from as [number, number],
-        to as [number, number],
-        mode === 'flight' ? 0.2 : 0,
-      );
+      const chord = `M ${x1} ${y1} L ${x2} ${y2}`;
+      const chordLen = Math.hypot(x2 - x1, y2 - y1);
+      let pathD = chord;
       // Projected path length: the weight that maps time onto keyPoints,
       // so a pause lands exactly on the airport rather than at a km-based
       // guess distorted by the projection.
-      let screenLen = Math.hypot(
-        (to as [number, number])[0] - (from as [number, number])[0],
-        (to as [number, number])[1] - (from as [number, number])[1],
-      );
+      let screenLen = chordLen;
+      if (isAirborne(mode)) {
+        /*
+          A flight climbs up the screen away from its track, whichever way it
+          is headed. A pair flown again rises a little higher, so an
+          out-and-back still reads as two arcs.
+        */
+        const pair = [dep.id, arr.id].sort((p, q) => p - q).join('-');
+        const again = flownPairs.get(pair) ?? 0;
+        flownPairs.set(pair, again + 1);
+        const climb = Math.min(chordLen * CLIMB, 90) * (1 + (again % 2) * 0.5);
+        const cx = (x1 + x2) / 2;
+        const cy = (y1 + y2) / 2 - climb * 2;
+        pathD = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+        screenLen = polylineScreenLength(
+          Array.from({ length: 17 }, (_, i): [number, number] => {
+            const t = i / 16;
+            const u = 1 - t;
+            return [
+              u * u * x1 + 2 * u * t * cx + t * t * x2,
+              u * u * y1 + 2 * u * t * cy + t * t * y2,
+            ];
+          }),
+        );
+      }
       const medium = modeMedium(mode);
       let chainPoints: [number, number][] = [
         from as [number, number],
@@ -208,19 +228,20 @@ function JourneyHighlight({
           }
         }
       }
-      return { leg, mode, pathD, screenLen, chainPoints };
+      const airborne = isAirborne(mode);
+      return {
+        leg,
+        mode,
+        airborne,
+        pathD,
+        screenLen,
+        chainPoints,
+        groundD: airborne ? chord : pathD,
+        groundLen: airborne ? chordLen : screenLen,
+        stop: [x2, y2] as [number, number],
+      };
     })
-    .filter(
-      (
-        entry,
-      ): entry is {
-        leg: (typeof legs)[number];
-        mode: ReturnType<typeof legMode>;
-        pathD: string;
-        screenLen: number;
-        chainPoints: [number, number][];
-      } => entry !== null,
-    );
+    .filter((entry) => entry !== null);
 
   /*
     One path for the whole journey.
@@ -233,6 +254,11 @@ function JourneyHighlight({
   */
   const journeyPath = drawn
     .map(({ pathD }, index) => (index === 0 ? pathD : stripLeadingMove(pathD)))
+    .join(' ');
+  const groundPath = drawn
+    .map(({ groundD }, index) =>
+      index === 0 ? groundD : stripLeadingMove(groundD),
+    )
     .join(' ');
 
   // 13, not 9: at 9 the glyph was ~8px and sat directly on top of a route
@@ -247,13 +273,21 @@ function JourneyHighlight({
     altitudeValues,
     altitudeKeyTimes,
     contrailValues,
+    shadowKeyPoints,
     legWindows,
   } = buildFlightTimeline(
-    drawn.map(({ leg, screenLen }) => ({
+    drawn.map(({ leg, screenLen, groundLen, airborne }) => ({
       screenLen,
+      groundLen,
+      airborne,
       distanceKm: Number(leg.distanceKm) || 0,
     })),
-    { legDurationSeconds, ambientLegSeconds: legDuration },
+    {
+      legDurationSeconds,
+      ambientLegSeconds: legDuration,
+      // The loop rests at its destination, so the arrival can be seen.
+      holdSeconds: loop ? ARRIVAL_RING_SECONDS + 0.5 : 0,
+    },
   );
 
   /*
@@ -274,8 +308,35 @@ function JourneyHighlight({
     until: index === modes.length - 1 ? 1 : legWindows[index + 1].start,
   }));
 
+  const allAirborne = drawn.every(({ airborne }) => airborne);
+  // A replayed plane parks the moment it lands; its last ring needs longer.
+  const ringSeconds = loop
+    ? journeyDuration
+    : journeyDuration + ARRIVAL_RING_SECONDS;
+  const onRingClock = (fraction: number, plusSeconds = 0) =>
+    Math.min(
+      (fraction * journeyDuration + plusSeconds) / ringSeconds,
+      0.9999,
+    ).toFixed(4);
+
   return (
     <g className="journey-highlight">
+      {/* What the flights leave on the ground, under every line. */}
+      {drawn.map(
+        ({ airborne, groundD }, index) =>
+          airborne && (
+            <path
+              key={`ground-${index}`}
+              d={groundD}
+              fill="none"
+              stroke="#000"
+              strokeOpacity={0.16}
+              strokeWidth={getZoomAdjustedSize(2 * sizeScale, zoom)}
+              strokeLinecap="round"
+              pointerEvents="none"
+            />
+          ),
+      )}
       {drawn.map(({ leg, mode, pathD, chainPoints }, index) => {
         const width = getZoomAdjustedSize(2.4 * sizeScale, zoom);
         const dash = getZoomAdjustedSize(7, zoom);
@@ -383,7 +444,11 @@ function JourneyHighlight({
           <animateMotion>, which keeps its own clock: the plane carried on
           from wherever it had got to and joined the next route mid-way.
         */
-        <g key={`${journey.id}-${terrainVersion}`} pointerEvents="none">
+        <g
+          key={`${journey.id}-${terrainVersion}`}
+          ref={animatedRef}
+          pointerEvents="none"
+        >
           {/*
             The contrail. The app is named after one; the plane finally
             leaves one. pathLength={1} normalises the whole chain so the
@@ -391,45 +456,144 @@ function JourneyHighlight({
             path, and the same ease as the motion keeps the trail's tip
             glued to the tail. It dissolves before landing — contrails do.
           */}
-          <path
-            d={journeyPath}
-            fill="none"
-            stroke={colors.routeHighlight}
-            strokeWidth={getZoomAdjustedSize(1.3 * sizeScale, zoom)}
-            strokeLinecap="round"
-            pathLength={1}
-            strokeDasharray="1"
-            strokeDashoffset={1}
-            opacity={0.5}
-          >
-            <animate
-              ref={trailDrawRef as React.RefObject<SVGElement>}
-              begin="indefinite"
-              attributeName="stroke-dashoffset"
-              values={contrailValues}
-              keyTimes={motionKeyTimes}
-              calcMode="linear"
-              dur={`${journeyDuration}s`}
-              repeatCount={repeat}
-              fill="freeze"
-            />
-            <animate
-              ref={trailFadeRef as React.RefObject<SVGElement>}
-              begin="indefinite"
-              attributeName="opacity"
-              values="0.5;0.5;0"
-              keyTimes="0;0.72;1"
-              dur={`${journeyDuration}s`}
-              repeatCount={repeat}
-            fill="freeze"
-            />
-          </path>
+          {CONTRAIL_LAYERS.map((layer) => {
+            // Spreading vapour is for planes; ground trails keep one line.
+            if (!allAirborne && layer.ageSeconds > 0) return null;
+            const drawnOn = delayTrail(
+              contrailValues,
+              motionKeyTimes,
+              layer.ageSeconds / Math.max(journeyDuration, 0.01),
+            );
+            return (
+              <path
+                key={layer.ageSeconds}
+                d={journeyPath}
+                fill="none"
+                stroke={colors.routeHighlight}
+                strokeWidth={getZoomAdjustedSize(layer.width * sizeScale, zoom)}
+                pathLength={1}
+                strokeDasharray="1"
+                strokeDashoffset={1}
+                opacity={layer.opacity}
+              >
+                <animate
+                  begin="indefinite"
+                  attributeName="stroke-dashoffset"
+                  values={drawnOn.values}
+                  keyTimes={drawnOn.keyTimes}
+                  calcMode="linear"
+                  dur={`${journeyDuration}s`}
+                  repeatCount={repeat}
+                  fill="freeze"
+                />
+                <animate
+                  begin="indefinite"
+                  attributeName="opacity"
+                  values={`${layer.opacity};${layer.opacity};0`}
+                  keyTimes="0;0.72;1"
+                  dur={`${journeyDuration}s`}
+                  repeatCount={repeat}
+                  fill="freeze"
+                />
+              </path>
+            );
+          })}
+          {/* Every landing: a ring opens and the stop stays lit in teal. */}
+          {drawn.map(({ stop }, index) => {
+            const landed = onRingClock(legWindows[index].end);
+            const opened = onRingClock(legWindows[index].end, ARRIVAL_RING_SECONDS);
+            const size = (px: number) =>
+              getZoomAdjustedSize(px * sizeScale, zoom);
+            const clock = {
+              begin: 'indefinite',
+              dur: `${ringSeconds}s`,
+              repeatCount: repeat,
+              fill: 'freeze' as const,
+            };
+            return (
+              <g key={`stop-${index}`} transform={`translate(${stop[0]} ${stop[1]})`}>
+                <circle
+                  r={0}
+                  fill="none"
+                  stroke={colors.routeLand}
+                  strokeWidth={size(2.4)}
+                  opacity={0}
+                >
+                  <animate
+                    {...clock}
+                    attributeName="r"
+                    values={`${size(5)};${size(5)};${size(ARRIVAL_RING_RADIUS)};${size(ARRIVAL_RING_RADIUS)}`}
+                    keyTimes={`0;${landed};${opened};1`}
+                  />
+                  <animate
+                    {...clock}
+                    attributeName="opacity"
+                    values="0;0;1;0;0"
+                    keyTimes={`0;${landed};${landed};${opened};1`}
+                  />
+                </circle>
+                <circle
+                  r={size(ARRIVAL_STOP_RADIUS)}
+                  fill={colors.routeLand}
+                  stroke={HALO_COLOR}
+                  strokeWidth={size(1.4)}
+                  opacity={0}
+                >
+                  <animate
+                    {...clock}
+                    attributeName="opacity"
+                    calcMode="discrete"
+                    values="0;1;1"
+                    keyTimes={`0;${landed};1`}
+                  />
+                </circle>
+              </g>
+            );
+          })}
+          {/* The shadow runs along the ground while the plane climbs. */}
+          {drawn.some(({ airborne }) => airborne) && (
+            <g opacity={drawn[0].airborne ? 0.22 : 0}>
+              {isMixed && (
+                <animate
+                  begin="indefinite"
+                  attributeName="opacity"
+                  calcMode="discrete"
+                  values={[
+                    ...glyphWindows.map(({ mode }) =>
+                      isAirborne(mode) ? '0.22' : '0',
+                    ),
+                    isAirborne(modes[modes.length - 1]) ? '0.22' : '0',
+                  ].join(';')}
+                  keyTimes={[...glyphWindows.map(({ from }) => from), 1].join(';')}
+                  dur={`${journeyDuration}s`}
+                  repeatCount={repeat}
+                  fill="freeze"
+                />
+              )}
+              <animateMotion
+                begin="indefinite"
+                dur={`${journeyDuration}s`}
+                repeatCount={repeat}
+                fill="freeze"
+                path={groundPath}
+                rotate="auto"
+                calcMode="linear"
+                keyPoints={shadowKeyPoints}
+                keyTimes={motionKeyTimes}
+              />
+              <path
+                d={PLANE_PATH}
+                fill="#000"
+                transform={`scale(${planeScaleShared * 1.35}) translate(-12 -12)`}
+              />
+            </g>
+          )}
+          <g>
           {/*
             linear over the timeline: fly, hold at the airport (same keyPoint
             twice), fly on. Per-leg speed comes from the timeline itself.
           */}
           <animateMotion
-            ref={motionRef as React.RefObject<SVGElement>}
             begin="indefinite"
             dur={`${journeyDuration}s`}
             repeatCount={repeat}
@@ -447,7 +611,6 @@ function JourneyHighlight({
           */}
           <g>
             <animateTransform
-              ref={altitudeRef as React.RefObject<SVGElement>}
               begin="indefinite"
               attributeName="transform"
               type="scale"
@@ -485,11 +648,6 @@ function JourneyHighlight({
                   {/* keyTimes must span 0..1 exactly or SMIL drops the
                       whole animation, hence the fixed four-point form. */}
                   <animate
-                    ref={(el) => {
-                      swapRefs.current[index] = el as unknown as
-                        | (SVGElement & { beginElement: () => void })
-                        | null;
-                    }}
                     begin="indefinite"
                     attributeName="opacity"
                     values={
@@ -520,6 +678,7 @@ function JourneyHighlight({
                 </g>
               ))
             )}
+          </g>
           </g>
         </g>
       )}

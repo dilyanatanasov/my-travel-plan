@@ -27,8 +27,12 @@ import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { getStrokeWidth, type AggregatedRoute } from '../FlightMap/routeUtils';
 import AirportMarkers from '../FlightMap/AirportMarkers';
 import ArrivalChip from '../FlightMap/ArrivalChip';
+import { ARRIVAL_RING_SECONDS } from '../FlightMap/flightMotion';
 import type { FlightFilters } from '../FlightMap/filterTypes';
 import CountriesLayer from './CountriesLayer';
+import GlobeSurfaceCanvas from './GlobeSurfaceCanvas';
+import type { GlobeGeometry } from './globeSurface';
+import { useCountryPress } from './useCountryPress';
 import type { SearchTarget } from './MapSearch';
 import { useSearchLanding } from './useSearchLanding';
 import CountryTooltip from './CountryTooltip';
@@ -55,6 +59,7 @@ import {
   samplePlaneFrame,
   searchFraming,
   type GlobeCamera,
+  type JourneyTimeline,
   type PlaneFrame,
 } from './globeUtils';
 import { legEndpoints, legMode } from '../FlightMap/routeUtils';
@@ -384,6 +389,20 @@ function GlobeView({
   const { resolved: theme } = useTheme();
   const canHover = useMediaQuery('(pointer: fine)');
   const isDesktop = useIsDesktop();
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+
+  /*
+    The WebGL globe takes over once its world is ready; until then, and
+    wherever it cannot run, the SVG countries below draw the planet.
+  */
+  const [world, setWorld] = useState<GlobeGeometry | null>(null);
+  // The SVG countries also measure every centroid; let them finish first.
+  const surface = countryCentroids.size > 0 ? world : null;
+  const [surfaceFailed, setSurfaceFailed] = useState(false);
+  const handleSurfaceUnavailable = useCallback(() => {
+    setWorld(null);
+    setSurfaceFailed(true);
+  }, []);
 
   /*
     The container element, both forwarded to TravelMap's viewport measurement
@@ -800,14 +819,17 @@ function GlobeView({
       cancelFlight();
       hasMovedRef.current = true;
       setHasMoved(true);
-      setCamera((current) => ({
+      // Built on what is already waiting for the next frame, so a burst of
+      // ticks is one redraw and none of them is lost.
+      const current = pendingRef.current ?? cameraRef.current;
+      scheduleCamera({
         ...current,
         zoom: clampGlobeZoom(current.zoom * Math.exp(-event.deltaY * 0.0015)),
-      }));
+      });
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
-  }, [container, setCamera, cancelFlight]);
+  }, [container, scheduleCamera, cancelFlight]);
 
   /*
     Search landings. The one-shot flight drives the same chaseCamera the
@@ -884,6 +906,8 @@ function GlobeView({
     cannot drift apart.
   */
   const [plane, setPlane] = useState<PlaneFrame | null>(null);
+  const [replayTimeline, setReplayTimeline] =
+    useState<JourneyTimeline | null>(null);
 
   /*
     Terrain routes for the replayed journey (2026-08-18): the globe has no
@@ -926,6 +950,9 @@ function GlobeView({
       setPlane(null);
       return;
     }
+    // Together: a frame of the last journey may point at a leg this one lacks.
+    setReplayTimeline(timeline);
+    setPlane(samplePlaneFrame(timeline, 0));
     // A drag in progress would fight the follow loop for the camera.
     pointersRef.current.clear();
     dragRef.current = null;
@@ -933,6 +960,7 @@ function GlobeView({
 
     const startedAt = performance.now();
     let last = startedAt;
+    let shownLeg = -1;
     let raf = 0;
     const tick = (now: number) => {
       const t = (now - startedAt) / 1000;
@@ -940,12 +968,30 @@ function GlobeView({
       const dt = Math.min((now - last) / 1000, 0.1);
       last = now;
       const frame = samplePlaneFrame(timeline, t);
-      setPlane(frame);
-      setCamera((current) =>
-        // Each leg brings its own zoom: swoop in for the drive, pull
-        // back for the crossing (owner, 2026-08-18).
-        chaseCamera(current, frame.position, frame.zoomTarget, dt),
-      );
+      if (reducedMotion) {
+        // Same clock, no travel: cut straight to where each leg lands.
+        const leg = timeline.segments[frame.legIndex];
+        if (shownLeg !== frame.legIndex) {
+          shownLeg = frame.legIndex;
+          setPlane({
+            ...samplePlaneFrame(timeline, leg.endS),
+            sinceLanding: timeline.segments.map((_, i) =>
+              i <= shownLeg ? Infinity : -1,
+            ),
+          });
+          setCamera({
+            rotation: [-leg.to[0], clampLat(-leg.to[1])],
+            zoom: leg.zoomTarget,
+          });
+        }
+      } else {
+        setPlane(frame);
+        setCamera((current) =>
+          // Each leg brings its own zoom: swoop in for the drive, pull
+          // back for the crossing (owner, 2026-08-18).
+          chaseCamera(current, frame.position, frame.zoomTarget, dt),
+        );
+      }
       // Once parked, stop looping; the plane waits out the settle pause.
       if (!frame.done) raf = requestAnimationFrame(tick);
     };
@@ -954,7 +1000,7 @@ function GlobeView({
     // terrainVersion: a resolved terrain route swaps the leg interpolator,
     // so the replay clock restarts on the corrected track.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replay.isActive, replay.current, setCamera, terrainVersion]);
+  }, [replay.isActive, replay.current, setCamera, terrainVersion, reducedMotion]);
 
   /*
     The ambient selected journey (owner ask, 2026-08-19): the replay's
@@ -963,6 +1009,8 @@ function GlobeView({
     camera stays the user's: selection is inspection, not narration.
   */
   const [ambientPlane, setAmbientPlane] = useState<PlaneFrame | null>(null);
+  const [ambientTimeline, setAmbientTimeline] =
+    useState<JourneyTimeline | null>(null);
   const ambientTerrainRequests = useMemo<TerrainRequest[]>(() => {
     if (!selectedJourney) return [];
     return (selectedJourney.legs ?? []).flatMap((leg) => {
@@ -989,24 +1037,30 @@ function GlobeView({
   useEffect(() => {
     if (!selectedJourney || replay.isActive) {
       setAmbientPlane(null);
+      setAmbientTimeline(null);
       return;
     }
     const timeline = buildJourneyTimeline(selectedJourney);
-    if (!timeline) {
+    setAmbientTimeline(timeline);
+    // Without motion the route itself still says where it went.
+    if (!timeline || reducedMotion) {
       setAmbientPlane(null);
       return;
     }
+    setAmbientPlane(samplePlaneFrame(timeline, 0));
     const startedAt = performance.now();
     let raf = 0;
     const tick = (now: number) => {
-      const t = ((now - startedAt) / 1000) % timeline.totalS;
+      const t =
+        ((now - startedAt) / 1000) %
+        (timeline.totalS + ARRIVAL_RING_SECONDS + 0.5);
       setAmbientPlane(samplePlaneFrame(timeline, t));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
     // ambientTerrainVersion: resolved routes swap the interpolators.
-  }, [selectedJourney, replay.isActive, ambientTerrainVersion]);
+  }, [selectedJourney, replay.isActive, ambientTerrainVersion, reducedMotion]);
 
   /*
     Horizon culling for point markers: the raw projection maps the hidden
@@ -1027,6 +1081,7 @@ function GlobeView({
 
   // Country-name tooltip, hover only — same gating as the flat map.
   const [hoveredCountry, setHoveredCountry] = useState<string | null>(null);
+  const [hoveredIso, setHoveredIso] = useState<string | null>(null);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
   const handleCountryHover = useCallback(
     (name: string | null, event?: React.MouseEvent) => {
@@ -1089,6 +1144,25 @@ function GlobeView({
 
   const sphereRadius = baseRadius * camera.zoom;
 
+  /*
+    The WebGL world has no elements to tap, so one disc over it takes the
+    presses and the point under the finger says which country it was.
+  */
+  const press = useCountryPress({
+    onCountryClick: replay.isActive ? undefined : guardedCountryClick,
+    onCountryLongPress: replay.isActive ? undefined : guardedCountryLongPress,
+  });
+  const countryUnder = (event: React.MouseEvent) => {
+    const box = container?.getBoundingClientRect();
+    if (!surface || !box) return null;
+    const point = projection.invert?.([
+      event.clientX - box.left,
+      event.clientY - box.top,
+    ]);
+    if (!point || !point.every(Number.isFinite)) return null;
+    return surface.countryAt(point[0], point[1]);
+  };
+
   return (
     <div
       ref={attachContainer}
@@ -1105,6 +1179,21 @@ function GlobeView({
         if (!lastGestureMovedRef.current) onMapClick?.(event);
       }}
     >
+      {!surfaceFailed && (
+        <GlobeSurfaceCanvas
+          width={width}
+          height={height}
+          radius={sphereRadius}
+          center={center}
+          countryDisplayMap={countryDisplayMap}
+          showVisitColors={settings.showCountries}
+          hoveredIso={canHover && !isDragging ? hoveredIso : null}
+          landedIsoCode={landedIsoCode}
+          blinkIsoCode={searchBlinkIso}
+          onReady={setWorld}
+          onUnavailable={handleSurfaceUnavailable}
+        />
+      )}
       <ComposableMap
         width={width}
         height={height}
@@ -1114,7 +1203,7 @@ function GlobeView({
         projection={projection as unknown as ProjectionFunction}
         role="img"
         aria-label={`${mapSummary} Shown as a globe; drag to rotate.`}
-        className="w-full h-full"
+        className="relative w-full h-full"
         style={{
           cursor: replay.isActive
             ? 'default'
@@ -1131,6 +1220,41 @@ function GlobeView({
         }}
       >
         <ZoomPanProvider value={STATIC_ZOOM_PAN}>
+          {surface ? (
+            <circle
+              cx={width / 2}
+              cy={height / 2}
+              r={sphereRadius}
+              fill="transparent"
+              onClick={(event) =>
+                press.click(countryUnder(event)?.iso, settings.showCountries)
+              }
+              onPointerDown={(event) =>
+                press.down(event, countryUnder(event)?.iso)
+              }
+              onPointerMove={(event) => {
+                press.move(event);
+                if (!canHover || dragRef.current || replay.isActive) return;
+                const under = countryUnder(event);
+                setHoveredIso(under?.iso ?? null);
+                handleCountryHover(under?.name ?? null, event);
+              }}
+              onPointerUp={press.cancel}
+              onPointerLeave={() => {
+                press.cancel();
+                setHoveredIso(null);
+                handleCountryHover(null);
+              }}
+              onContextMenu={(event) =>
+                press.contextMenu(
+                  event,
+                  countryUnder(event)?.iso,
+                  settings.showCountries,
+                )
+              }
+            />
+          ) : (
+            <>
           {/* A thin atmosphere: one soft ring just outside the limb. */}
           <circle
             cx={width / 2}
@@ -1182,6 +1306,8 @@ function GlobeView({
             // Every press here may be the start of a rotation - no flash.
             pressFeedback={false}
           />
+            </>
+          )}
 
           {settings.showFlights && (
             <>
@@ -1202,16 +1328,16 @@ function GlobeView({
                     : undefined
                 }
               />
-              {replay.current && plane && (
+              {replay.current && plane && replayTimeline && (
                 <GlobeJourney
-                  journey={replay.current}
+                  timeline={replayTimeline}
                   plane={plane}
                   sizeScale={markerScale}
                 />
               )}
-              {!replay.isActive && selectedJourney && ambientPlane && (
+              {!replay.isActive && ambientTimeline && (
                 <GlobeJourney
-                  journey={selectedJourney}
+                  timeline={ambientTimeline}
                   plane={ambientPlane}
                   sizeScale={markerScale}
                 />
@@ -1219,9 +1345,9 @@ function GlobeView({
             </>
           )}
 
-          {/* Markers step aside while the globe is in motion: dots and
-              halo-stroked labels are DOM the spin does not need. */}
-          {settings.showAirports && settings.showFlights && !inMotion && (
+          {/* Only the SVG globe needs the markers to step aside while it
+              moves; over WebGL there is time to keep them. */}
+          {settings.showAirports && settings.showFlights && (surface || !inMotion) && (
             <AirportMarkers
               airports={visibleAirports}
               visitCounts={airportVisitCounts}

@@ -85,3 +85,19 @@ export const nameToAlpha3: Record<string, string> = {
 export const fallbackCentroids: Record<string, [number, number]> = {
   TUV: [179.2, -8.52],
 };
+
+/**
+ * A feature's alpha-3, by numeric id or - for id-less features like
+ * Kosovo - by name. Undefined means "no country row can ever match":
+ * the shape stays plain land.
+ */
+export function geoToAlpha3(geo: {
+  id?: string | number;
+  properties?: { name?: string };
+}): string | undefined {
+  const byId = numericToAlpha3[String(parseInt(String(geo.id ?? ''), 10))];
+  if (byId) return byId;
+  const name = geo.properties?.name;
+  return name ? nameToAlpha3[name] : undefined;
+}
+

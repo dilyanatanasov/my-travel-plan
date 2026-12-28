@@ -3,6 +3,7 @@ import { geoDistance } from 'd3-geo';
 import {
   buildJourneyTimeline,
   samplePlaneFrame,
+  placeOnGlobe,
   chaseCamera,
   cameraCenter,
   clampLat,
@@ -297,5 +298,22 @@ describe('clamps and visibility', () => {
     expect(isOnVisibleSide([180, 0], [0, 0])).toBe(false);
     // Exactly on the rim: cut, not mirrored.
     expect(isOnVisibleSide([90, 0], [0, 0])).toBe(false);
+  });
+});
+
+describe('placeOnGlobe', () => {
+  const stage = { x: 100, y: 100, radius: 50, center: [0, 0] as [number, number] };
+
+  it('puts the ground where the projection does, and hides the far side', () => {
+    expect(placeOnGlobe(stage, [0, 0])).toEqual({ x: 100, y: 100, seen: true });
+    expect(placeOnGlobe(stage, [180, 0]).seen).toBe(false);
+  });
+
+  it('lifts a plane straight ahead clear of its shadow', () => {
+    expect(placeOnGlobe(stage, [0, 0], 0.2).y).toBeLessThan(95);
+  });
+
+  it('still shows an arc that clears the horizon', () => {
+    expect(placeOnGlobe(stage, [95, 0], 0.3).seen).toBe(true);
   });
 });
