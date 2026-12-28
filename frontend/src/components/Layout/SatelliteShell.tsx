@@ -36,7 +36,7 @@ function SatelliteShell({
   return (
     <div className="scroll-page bg-canvas">
       <header
-        className="bg-surface border-b border-line"
+        className="app-nav bg-surface"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
@@ -45,7 +45,7 @@ function SatelliteShell({
             {anonymousAction ?? (
               <Link
                 to="/register"
-                className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+                className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-[#f6a06b] text-[#2a1405] text-sm font-bold hover:brightness-105"
               >
                 Make your own map
               </Link>

@@ -24,7 +24,7 @@ type Variant =
   | 'ghost';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700',
+  primary: 'bg-brand-600 text-white hover:brightness-110',
   outline: 'border border-brand-600 text-brand-700 hover:bg-brand-50',
   neutral: 'border border-line text-ink hover:bg-surface-sunken',
   danger: 'bg-danger text-white',

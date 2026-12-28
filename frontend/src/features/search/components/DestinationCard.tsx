@@ -59,7 +59,7 @@ function DayStrip({ row }: { row: DiscoveryRow }) {
             className={`flex-1 rounded-t-sm ${
               /* 300, not 200: on the cream card the lighter step disappears
                  and the strip read as noise in the light theme. */
-              bar.isCheapest ? 'bg-brand-600' : 'bg-brand-300 dark:bg-brand-800'
+              bar.isCheapest ? 'bg-brand-600 dark:bg-brand-500' : 'bg-brand-600/30 dark:bg-brand-600/60'
             }`}
             style={{ height: `${bar.height}%` }}
           />
@@ -80,7 +80,7 @@ function DestinationCard({ row, onShowOnMap }: DestinationCardProps) {
     <li className="bg-surface border border-line rounded-2xl p-4 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-2.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="font-semibold text-ink leading-tight truncate">
+          <h3 className="font-display text-lg text-ink leading-tight truncate">
             <CountryFlag iso2={row.countryIso2} className="mr-1.5 align-baseline" />
             {row.countryName}
           </h3>
@@ -90,7 +90,7 @@ function DestinationCard({ row, onShowOnMap }: DestinationCardProps) {
         </div>
         <p className="flex-shrink-0 text-right">
           <span className="block text-[11px] text-ink-subtle leading-none">from</span>
-          <span className="text-xl font-semibold text-ink tabular-nums leading-tight">
+          <span className="font-display text-2xl text-secondary-text tabular-nums leading-tight">
             {euro.format(row.cheapest.value)}
           </span>
         </p>

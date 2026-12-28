@@ -27,12 +27,12 @@ function VerifyEmailBanner() {
   return (
     <div
       role="status"
-      className="flex-shrink-0 bg-brand-50 border-b border-line px-3 sm:px-4 lg:px-6 py-2
+      className="app-nav flex-shrink-0 bg-surface-sunken px-3 sm:px-4 lg:px-6 py-2
         flex items-center justify-center gap-2 text-xs text-ink"
     >
       <span className="min-w-0 truncate">
         {sent
-          ? `Verification email sent to ${user.email} — check your inbox.`
+          ? `Verification email sent to ${user.email} - check your inbox.`
           : 'Verify your email to unlock sharing your map.'}
       </span>
       {!sent && (

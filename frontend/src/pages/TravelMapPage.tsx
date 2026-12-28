@@ -59,7 +59,6 @@ function TravelMapPage() {
   // so the first thing you see is your map.
   const [activeSection, setActiveSection] = useState<SectionId | null>(null);
   const isDesktop = useIsDesktop();
-  const [isGlobe, setIsGlobe] = useState(false);
 
   /*
     The header logo links to '/', but sections are shell state, not routes -
@@ -280,7 +279,6 @@ function TravelMapPage() {
               <TravelMap
                 isCovered={isMapCovered}
                 onOpenJourneyForm={openJourneyForm}
-                onGlobeModeChange={setIsGlobe}
               />
               {/*
                 One tour instead of two hint cards (friend feedback,
@@ -294,7 +292,6 @@ function TravelMapPage() {
                 worldPercent={overviewStats.worldPercent}
                 journeys={flightSummary?.totalJourneys ?? 0}
                 overlandKm={flightSummary?.overlandDistanceKm ?? 0}
-                onGlobe={isGlobe}
                 onOpenOverview={() => setActiveSection('overview')}
               />
             </div>
@@ -327,7 +324,7 @@ function TravelMapPage() {
                     <button
                       type="button"
                       onClick={() => setActiveSection(null)}
-                      className="flex-shrink-0 min-h-11 px-3 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="flex-shrink-0 inline-flex items-center min-h-11 px-4 rounded-full border border-line-strong text-sm font-semibold text-ink whitespace-nowrap hover:bg-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-500"
                     >
                       Back to map
                     </button>

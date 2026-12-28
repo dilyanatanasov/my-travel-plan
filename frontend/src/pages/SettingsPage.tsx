@@ -31,10 +31,10 @@ function ThemeSwatch({ mode }: { mode: ThemePreference }) {
   // A miniature of the app: canvas, a surface card, and the accent.
   const tones =
     mode === 'dark'
-      ? { canvas: '#201e1d', surface: '#2e2b25', accent: '#f6a06b' }
+      ? { canvas: '#0b1e20', surface: '#132b2d', accent: '#2a7a75' }
       : mode === 'light'
-        ? { canvas: '#f5ead8', surface: '#f9f4ed', accent: '#9c5220' }
-        : { canvas: '#f5ead8', surface: '#2e2b25', accent: '#d67f48' };
+        ? { canvas: '#f5ead8', surface: '#f9f4ed', accent: '#1f6f6b' }
+        : { canvas: '#f5ead8', surface: '#132b2d', accent: '#1f6f6b' };
 
   return (
     <span
@@ -163,10 +163,10 @@ function SettingsPage() {
     <div className="scroll-page bg-canvas">
       <div className="max-w-2xl mx-auto px-4 py-6 sm:py-10">
         <div className="flex items-center justify-between gap-3 mb-6">
-          <h1 className="text-2xl font-bold text-ink">Settings</h1>
+          <h1 className="font-display text-2xl text-ink">Settings</h1>
           <Link
             to="/"
-            className="inline-flex items-center min-h-11 px-3 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            className="flex-shrink-0 inline-flex items-center min-h-11 px-4 rounded-full border border-line-strong text-sm font-semibold text-ink whitespace-nowrap hover:bg-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             Back to map
           </Link>
@@ -178,7 +178,7 @@ function SettingsPage() {
         >
           <h2
             id="appearance-heading"
-            className="text-base font-semibold text-ink"
+            className="font-display text-xl text-ink"
           >
             Appearance
           </h2>
@@ -217,9 +217,7 @@ function SettingsPage() {
           </div>
 
           <p className="text-xs text-ink-subtle mt-4">
-            The map itself stays dark in both themes - it reads as a canvas
-            rather than a panel, which is what keeps routes and countries
-            legible on top of it.
+            The map keeps its own colours in both themes.
           </p>
         </section>
 
@@ -236,11 +234,11 @@ function SettingsPage() {
           aria-labelledby="home-heading"
           className="bg-surface border border-line rounded-xl p-4 sm:p-5 mb-4"
         >
-          <h2 id="home-heading" className="text-base font-semibold text-ink">
+          <h2 id="home-heading" className="font-display text-xl text-ink">
             Home country
           </h2>
           <p className="text-sm text-ink-muted mt-1">
-            Drawn in its own colour on the map. It still counts as visited —
+            Drawn in its own colour on the map. It still counts as visited -
             only transit stops are left out.
           </p>
           <select
@@ -263,7 +261,7 @@ function SettingsPage() {
           aria-labelledby="account-heading"
           className="bg-surface border border-line rounded-xl p-4 sm:p-5"
         >
-          <h2 id="account-heading" className="text-base font-semibold text-ink">
+          <h2 id="account-heading" className="font-display text-xl text-ink">
             Account
           </h2>
           {/*
@@ -284,7 +282,7 @@ function SettingsPage() {
               </p>
               <Link
                 to="/register"
-                className="mt-3 flex items-center justify-center w-full min-h-11 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+                className="mt-3 flex items-center justify-center w-full min-h-11 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110"
               >
                 Create free account
               </Link>
@@ -392,7 +390,7 @@ function SettingsPage() {
           aria-labelledby="data-heading"
           className="bg-surface border border-line rounded-xl p-4 sm:p-5 mt-4"
         >
-          <h2 id="data-heading" className="text-base font-semibold text-ink">
+          <h2 id="data-heading" className="font-display text-xl text-ink">
             Your data
           </h2>
           <p className="text-sm text-ink-muted mt-1">

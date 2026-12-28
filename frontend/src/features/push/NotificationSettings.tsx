@@ -45,7 +45,7 @@ function NotificationSettings() {
     >
       <h2
         id="notifications-heading"
-        className="text-base font-semibold text-ink"
+        className="font-display text-xl text-ink"
       >
         Notifications
       </h2>

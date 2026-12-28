@@ -41,7 +41,7 @@ function MobileTabBar({ activeSection, onSelect }: MobileTabBarProps) {
     <nav
       ref={barRef}
       aria-label="Sections"
-      className="lg:hidden flex-shrink-0 border-t border-line bg-surface z-40"
+      className="app-nav lg:hidden flex-shrink-0 bg-surface z-40"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {/*
@@ -66,8 +66,8 @@ function MobileTabBar({ activeSection, onSelect }: MobileTabBarProps) {
               <span
                 className={`flex flex-col items-center justify-center gap-0.5 w-full mx-0.5 px-0.5 py-1.5 rounded-xl transition-colors ${
                   isActive
-                    ? 'bg-secondary-600 text-white'
-                    : 'text-ink-subtle group-hover:text-ink-muted'
+                    ? 'bg-[#fdf3e3] text-[#0b3133]'
+                    : 'text-ink-muted group-hover:text-ink'
                 }`}
               >
                 {section.icon}

@@ -17,21 +17,20 @@
  */
 :root {
   /*
-    Accent — terracotta. Warm rather than teal, which is the single biggest
-    reason the Organic palette reads as inviting instead of clinical.
+    Accent - teal, the colour of the planet (owner decision, 2026-12-28; it
+    was terracotta). Every button, link, focus ring and selected control
+    takes it from here. Orange now means a place you have been, and Add
+    flight; both are map colours, not steps of this ramp.
 
-    600 is the filled-button background and is deliberately a step darker
-    than the handoff's own accent-600 (#b2622d): that value reaches only
-    4.49:1 against white text, a hair under the 4.5:1 AA threshold. Fixing it
-    in the token keeps every call site as bg-brand-600.
+    600 is the filled-button background and carries white text.
   */
-  --color-brand-50: 255 247 242;
-  --color-brand-100: 255 242 235;
-  --color-brand-200: 255 225 208;
-  --color-brand-300: 255 198 165;
-  --color-brand-400: 246 160 107;
-  --color-brand-500: 214 127 72;
-  --color-brand-600: 156 82 32;
+  --color-brand-50: 235 246 244;
+  --color-brand-100: 221 239 236;
+  --color-brand-200: 187 221 217;
+  --color-brand-300: 139 193 188;
+  --color-brand-400: 88 160 155;
+  --color-brand-500: 45 133 128;
+  --color-brand-600: 31 111 107;
   /*
     Accent text, as opposed to accent fill.
 
@@ -40,17 +39,15 @@
     places. This rung is dark enough to read on cream and is never used as a
     background.
   */
-  --color-brand-text: 122 62 20;
-  --color-brand-700: 140 73 26;
-  --color-brand-800: 100 51 18;
-  --color-brand-900: 64 35 16;
+  --color-brand-text: 21 82 79;
+  --color-brand-700: 23 88 85;
+  --color-brand-800: 16 64 62;
+  --color-brand-900: 11 49 51;
 
   /*
-    Secondary — deep teal, terracotta's split-complement and the classic
-    vintage-airline pairing (owner decision, 2026-08-18). Same role split
-    as brand: -600 is a fill that carries white, -text reads on cream,
-    -soft is a tinted surface. Reserved for accents (Where to next,
-    active filters), never for semantics - greens keep meaning success.
+    The same teal under its older name, from when it was the second voice
+    beside terracotta. -600 is a fill that carries white, -text reads on
+    cream, -soft is a tinted surface. Greens keep meaning success.
   */
   --color-secondary-600: 31 111 107;
   --color-secondary-700: 23 88 85;
@@ -130,34 +127,28 @@
  * exactly what the token work was for.
  */
 .dark {
-  --color-canvas: 32 30 29;
-  --color-surface: 46 43 37;
-  --color-surface-sunken: 58 53 45;
-  --color-border: 71 66 56;
-  --color-border-strong: 100 92 80;
+  --color-canvas: 11 30 32;
+  --color-surface: 19 43 45;
+  --color-surface-sunken: 28 56 58;
+  --color-border: 45 76 77;
+  --color-border-strong: 82 116 115;
 
-  --color-ink: 249 244 237;
-  --color-ink-muted: 192 182 165;
-  --color-ink-subtle: 178 168 151;
+  --color-ink: 253 246 235;
+  --color-ink-muted: 190 208 202;
+  --color-ink-subtle: 165 187 181;
 
   /*
-    The accent has to move: brand-600 is chosen for white text on a light
-    page and is far too dark to read against a dark surface. These are the
-    lighter steps of the same terracotta ramp, so the hue is unchanged.
-
-    600 stays a mid-tone rather than going as light as the rest, because it
-    is the filled-button background and the app puts white text on it. The
-    previous teal theme set it to the same bright value as brand-500, which
-    left white text at roughly 1.9:1 — invisible. This value clears AA.
+    The accent has to move: 600 stays a mid-tone because it carries white
+    text; the steps used as text and rings go lighter, to read on dark.
   */
-  --color-brand-50: 45 25 14;
-  --color-brand-100: 64 35 16;
-  --color-brand-500: 246 160 107;
-  --color-brand-600: 168 88 38;
+  --color-brand-50: 25 56 57;
+  --color-brand-100: 31 68 68;
+  --color-brand-500: 127 181 176;
+  --color-brand-600: 42 122 117;
   /* Light enough to read on the dark surfaces, same role as above. */
-  --color-brand-text: 240 166 122;
-  --color-brand-700: 246 160 107;
-  --color-brand-800: 255 198 165;
+  --color-brand-text: 137 190 185;
+  --color-brand-700: 127 181 176;
+  --color-brand-800: 187 221 217;
 
   /* Secondary teal, dark rungs: the fill stays mid-toned for white
      text (same AA lesson as brand-600 above); text lifts to read on
@@ -165,7 +156,7 @@
   --color-secondary-600: 42 122 117;
   --color-secondary-700: 127 181 176;
   --color-secondary-text: 137 190 185;
-  --color-secondary-soft: 30 51 49;
+  --color-secondary-soft: 30 68 68;
 
   /*
     Map semantics on light panels: brighter, matching what the dark map
@@ -178,8 +169,8 @@
   --color-map-wishlist: 125 155 196;
   --color-map-lived: 183 113 146;
   --color-map-visited: 178 98 45;
-  --color-map-land: 58 53 45;
-  --color-map-ocean: 26 24 23;
+  --color-map-land: 45 76 77;
+  --color-map-ocean: 11 30 32;
   --color-map-airport-ring: 249 244 237;
 
   --color-danger: 240 138 120;
@@ -197,4 +188,24 @@
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.40);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.55);
+}
+
+/**
+ * The navigation: top bar, tab bar and rail. The same deep teal in both
+ * themes, so the app is framed by the sky the planet sits in. Everything
+ * inside keeps using the ordinary tokens and picks these up.
+ */
+.app-nav {
+  --color-surface: 11 49 51;
+  --color-surface-sunken: 24 73 74;
+  --color-border: 42 90 90;
+  --color-border-strong: 82 130 128;
+  --color-ink: 253 243 227;
+  --color-ink-muted: 207 224 217;
+  --color-ink-subtle: 176 201 194;
+  --color-brand-50: 24 73 74;
+  --color-brand-500: 255 210 63;
+  --color-brand-600: 253 243 227;
+  --color-brand-700: 255 255 255;
+  --color-brand-text: 253 243 227;
 }

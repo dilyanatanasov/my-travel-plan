@@ -13,18 +13,20 @@ import {
   type TerrainRequest,
 } from '../../lib/terrainRoute';
 import { useTerrainRoutes } from '../../hooks/useTerrainRoutes';
-import { buildFlightTimeline, delayTrail } from './flightTimeline';
+import { buildFlightTimeline, buildWake, delayTrail } from './flightTimeline';
 import {
   ARRIVAL_RING_RADIUS,
   ARRIVAL_RING_SECONDS,
   ARRIVAL_STOP_RADIUS,
   CLIMB,
   CONTRAIL_LAYERS,
+  glyphPx,
   isAirborne,
+  WAKE_LAYERS,
 } from './flightMotion';
 import { useMapColors } from '../../theme/mapColors';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
-import type { FlightJourney } from '../../types';
+import type { FlightJourney, TravelMode } from '../../types';
 
 // The glyphs live in lib/planeSprite, shared with the canvas video
 // renderers so every surface drives the same vehicles.
@@ -261,9 +263,8 @@ function JourneyHighlight({
     )
     .join(' ');
 
-  // 13, not 9: at 9 the glyph was ~8px and sat directly on top of a route
-  // line of the same colour, which is why it vanished on the light map.
-  const planeScaleShared = getZoomAdjustedSize(13 * sizeScale, zoom) / 24;
+  const glyphScale = (mode: TravelMode) =>
+    getZoomAdjustedSize(glyphPx(mode) * sizeScale, zoom) / 24;
 
   /* The journey's timeline lives in flightTimeline.ts, where it is tested. */
   const {
@@ -276,10 +277,10 @@ function JourneyHighlight({
     shadowKeyPoints,
     legWindows,
   } = buildFlightTimeline(
-    drawn.map(({ leg, screenLen, groundLen, airborne }) => ({
+    drawn.map(({ leg, screenLen, groundLen, mode }) => ({
       screenLen,
       groundLen,
-      airborne,
+      mode,
       distanceKm: Number(leg.distanceKm) || 0,
     })),
     {
@@ -366,9 +367,9 @@ function JourneyHighlight({
               d={trailD}
               fill="none"
               stroke={colors.selectedGlow}
-              strokeWidth={width * 2.6}
+              strokeWidth={width * 2.1}
               strokeLinecap="round"
-              strokeOpacity={0.28}
+              strokeOpacity={0.7}
               pointerEvents="none"
             />
             {/* Solid base so the leg is legible with motion disabled.
@@ -459,6 +460,7 @@ function JourneyHighlight({
           {CONTRAIL_LAYERS.map((layer) => {
             // Spreading vapour is for planes; ground trails keep one line.
             if (!allAirborne && layer.ageSeconds > 0) return null;
+            const strength = allAirborne ? layer.opacity : 0.95;
             const drawnOn = delayTrail(
               contrailValues,
               motionKeyTimes,
@@ -470,11 +472,14 @@ function JourneyHighlight({
                 d={journeyPath}
                 fill="none"
                 stroke={colors.routeHighlight}
-                strokeWidth={getZoomAdjustedSize(layer.width * sizeScale, zoom)}
+                strokeWidth={getZoomAdjustedSize(
+                  layer.width * (allAirborne ? 1 : 1.7) * sizeScale,
+                  zoom,
+                )}
                 pathLength={1}
                 strokeDasharray="1"
                 strokeDashoffset={1}
-                opacity={layer.opacity}
+                opacity={strength}
               >
                 <animate
                   begin="indefinite"
@@ -489,7 +494,7 @@ function JourneyHighlight({
                 <animate
                   begin="indefinite"
                   attributeName="opacity"
-                  values={`${layer.opacity};${layer.opacity};0`}
+                  values={`${strength};${strength};0`}
                   keyTimes="0;0.72;1"
                   dur={`${journeyDuration}s`}
                   repeatCount={repeat}
@@ -498,6 +503,46 @@ function JourneyHighlight({
               </path>
             );
           })}
+          {/* Foam behind a ferry, gone by the time it docks. */}
+          {drawn.map(
+            ({ mode, pathD }, index) =>
+              mode === 'ferry' &&
+              WAKE_LAYERS.map((layer) => {
+                const wake = buildWake(legWindows[index], layer.length);
+                const clock = {
+                  begin: 'indefinite',
+                  dur: `${journeyDuration}s`,
+                  repeatCount: repeat,
+                  fill: 'freeze' as const,
+                };
+                return (
+                  <path
+                    key={`wake-${index}-${layer.length}`}
+                    d={pathD}
+                    fill="none"
+                    stroke={colors.routeSea}
+                    strokeWidth={getZoomAdjustedSize(layer.width * sizeScale, zoom)}
+                    pathLength={1}
+                    strokeDasharray={`${layer.length} 3`}
+                    strokeDashoffset={layer.length}
+                    opacity={0}
+                  >
+                    <animate
+                      {...clock}
+                      attributeName="stroke-dashoffset"
+                      values={wake.dashOffsets}
+                      keyTimes={wake.keyTimes}
+                    />
+                    <animate
+                      {...clock}
+                      attributeName="opacity"
+                      values={`0;0;${layer.opacity};${layer.opacity};0;0`}
+                      keyTimes={wake.fadeTimes}
+                    />
+                  </path>
+                );
+              }),
+          )}
           {/* Every landing: a ring opens and the stop stays lit in teal. */}
           {drawn.map(({ stop }, index) => {
             const landed = onRingClock(legWindows[index].end);
@@ -584,7 +629,7 @@ function JourneyHighlight({
               <path
                 d={PLANE_PATH}
                 fill="#000"
-                transform={`scale(${planeScaleShared * 1.35}) translate(-12 -12)`}
+                transform={`scale(${glyphScale('flight') * 1.35}) translate(-12 -12)`}
               />
             </g>
           )}
@@ -631,7 +676,7 @@ function JourneyHighlight({
             {!isMixed ? (
               <VehicleGlyph
                 mode={modes[0] ?? 'flight'}
-                transform={`scale(${planeScaleShared}) translate(-12 -12)`}
+                transform={`scale(${glyphScale(modes[0])}) translate(-12 -12)`}
                 fill={VEHICLE_INK}
                 outline={HALO_COLOR}
               />
@@ -671,7 +716,7 @@ function JourneyHighlight({
                   />
                   <VehicleGlyph
                     mode={window.mode}
-                    transform={`scale(${planeScaleShared}) translate(-12 -12)`}
+                    transform={`scale(${glyphScale(window.mode)}) translate(-12 -12)`}
                     fill={VEHICLE_INK}
                     outline={HALO_COLOR}
                   />

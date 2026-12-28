@@ -6,7 +6,9 @@ import {
   ARRIVAL_RING_SECONDS,
   ARRIVAL_STOP_RADIUS,
   CONTRAIL_LAYERS,
+  glyphPx,
   isAirborne,
+  WAKE_LAYERS,
 } from '../FlightMap/flightMotion';
 import { PLANE_PATH, VEHICLE_INK, HALO_COLOR } from '../../lib/planeSprite';
 import { useMapColors } from '../../theme/mapColors';
@@ -68,8 +70,8 @@ function GlobeJourney({ timeline, plane, sizeScale = 1 }: GlobeJourneyProps) {
     };
     const position = at(plane.flown, true);
     const shadow = at(plane.flown, false);
-    // A 24-unit glyph at ~13px, swelling to cruise size.
-    const scale = ((13 * sizeScale) / 24) * plane.altitude;
+    // A 24-unit glyph, swelling to cruise size.
+    const scale = ((glyphPx(plane.mode) * sizeScale) / 24) * plane.altitude;
     vehicle = position.seen && (
       <>
         {segment.peak > 0 && shadow.seen && (
@@ -123,8 +125,8 @@ function GlobeJourney({ timeline, plane, sizeScale = 1 }: GlobeJourneyProps) {
             <path
               d={track}
               stroke={colors.selectedGlow}
-              strokeWidth={width * 2.6}
-              strokeOpacity={0.28}
+              strokeWidth={width * 2.1}
+              strokeOpacity={0.7}
             />
             <path
               d={track}
@@ -144,11 +146,23 @@ function GlobeJourney({ timeline, plane, sizeScale = 1 }: GlobeJourneyProps) {
                     key={layer.ageSeconds}
                     d={legPath(stage, segment, 0, settled, raised)}
                     stroke={colors.routeHighlight}
-                    strokeWidth={layer.width * sizeScale}
-                    strokeOpacity={layer.opacity}
+                    strokeWidth={layer.width * (raised ? 1 : 1.7) * sizeScale}
+                    strokeOpacity={raised ? layer.opacity : 0.95}
                   />
                 );
               })}
+            {segment.mode === 'ferry' &&
+              flown > 0.02 &&
+              flown < 1 &&
+              WAKE_LAYERS.map((layer) => (
+                <path
+                  key={layer.length}
+                  d={legPath(stage, segment, Math.max(0, flown - layer.length), flown, false)}
+                  stroke={HALO_COLOR}
+                  strokeWidth={layer.width * sizeScale}
+                  strokeOpacity={layer.opacity * Math.min(1, (1 - flown) * 8)}
+                />
+              ))}
           </g>
         );
       })}

@@ -21,11 +21,7 @@ import { geoDistance, geoInterpolate, geoOrthographic } from 'd3-geo';
 import type { LineString } from 'geojson';
 import type { Airport, Country, FlightJourney } from '../../types';
 import { track } from '../../lib/analytics';
-import {
-  GLOBE_COLORS,
-  MapColorsOverride,
-  useMapColors,
-} from '../../theme/mapColors';
+import { useMapColors } from '../../theme/mapColors';
 import { useIsDesktop, useMediaQuery } from '../../hooks/useMediaQuery';
 import { getStrokeWidth, type AggregatedRoute } from '../FlightMap/routeUtils';
 import AirportMarkers from '../FlightMap/AirportMarkers';
@@ -438,7 +434,7 @@ function GlobeView({
   stats,
   homeCenter: flatCenter,
 }: GlobeViewProps) {
-  const { map: colors } = GLOBE_COLORS;
+  const { map: colors } = useMapColors();
   const canHover = useMediaQuery('(pointer: fine)');
   const isDesktop = useIsDesktop();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -1282,7 +1278,6 @@ function GlobeView({
   };
 
   return (
-    <MapColorsOverride.Provider value={GLOBE_COLORS}>
     <div
       ref={attachContainer}
       className="relative w-full h-full overflow-hidden bg-globe-sky"
@@ -1637,7 +1632,6 @@ function GlobeView({
         <CountryTooltip name={hoveredCountry} position={tooltipPosition} />
       )}
     </div>
-    </MapColorsOverride.Provider>
   );
 }
 

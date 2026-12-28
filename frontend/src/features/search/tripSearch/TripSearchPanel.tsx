@@ -213,7 +213,7 @@ function TripSearchPanel() {
 
       {phase === 'done' && surface.length === 0 && (
         <div className="bg-surface border border-line rounded-2xl px-5 py-8 text-center">
-          <h3 className="text-base font-semibold text-ink">
+          <h3 className="font-display text-xl text-ink">
             No recent prices for this route
           </h3>
           <p className="text-sm text-ink-muted mt-1 max-w-md mx-auto">

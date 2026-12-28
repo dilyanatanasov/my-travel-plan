@@ -32,19 +32,19 @@ function DailyCard() {
         ? 'Revealed - revenge tomorrow'
         : 'Guess the country from its shape';
 
-  // Play is an explore verb, so the card speaks teal (2026-08-18).
+  // Yellow in both themes, like the year block in Statistics.
   return (
     <Link
       to="/daily"
-      className="block bg-secondary-soft/40 border border-secondary-600/30 rounded-2xl p-4 shadow-sm hover:border-secondary-600/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-600"
+      className="block bg-[#ffd23f] text-[#201e1d] rounded-2xl p-5 hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-600"
     >
       <div className="flex items-baseline justify-between gap-2 mb-1">
-        <h3 className="text-sm font-semibold text-ink">Daily country</h3>
-        <span className="text-[11px] text-ink-subtle">#{number}</span>
+        <h3 className="font-display text-3xl leading-none">Daily country</h3>
+        <span className="text-sm font-semibold">#{number}</span>
       </div>
-      <p className="text-xs text-ink-muted">{status}</p>
+      <p className="font-medium mt-2">{status}</p>
       {stats.streak > 0 && (
-        <p className="text-xs text-secondary-text font-medium mt-1.5 flex items-center gap-1">
+        <p className="text-sm font-semibold mt-3 flex items-center gap-1">
           {/* SVG flame, not the fire emoji (owner rule: no emoji in UI). */}
           <svg
             className="w-3.5 h-3.5 flex-shrink-0"

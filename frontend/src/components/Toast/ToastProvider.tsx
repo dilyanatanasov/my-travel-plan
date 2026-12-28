@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 
-type ToastTone = 'neutral' | 'success' | 'error';
+/** 'celebrate' is for the rare moments: first country, a finished continent. */
+type ToastTone = 'neutral' | 'success' | 'error' | 'celebrate';
 
 interface ToastAction {
   label: string;
@@ -135,10 +136,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="rise-in pointer-events-auto w-full sm:w-auto sm:min-w-[20rem] max-w-md min-h-14 flex items-center gap-2 rounded-xl border border-line-strong bg-surface text-ink pl-4 pr-1 shadow-lg text-sm"
+            className={`rise-in pointer-events-auto w-full sm:w-auto sm:min-w-[20rem] max-w-md min-h-14 flex items-center gap-2 rounded-xl pl-4 pr-1 shadow-lg text-sm ${
+              toast.tone === 'celebrate'
+                ? 'bg-[#f6a06b] text-[#2a1405] py-2'
+                : 'border border-line-strong bg-surface text-ink'
+            }`}
           >
-            {toast.tone !== 'neutral' && <ToneIcon tone={toast.tone} />}
-            <span className="flex-1 py-2">{toast.message}</span>
+            {(toast.tone === 'success' || toast.tone === 'error') && <ToneIcon tone={toast.tone} />}
+            <span
+              className={`flex-1 py-2 ${
+                toast.tone === 'celebrate' ? 'font-display text-xl leading-tight' : ''
+              }`}
+            >{toast.message}</span>
             {toast.action && (
               <button
                 type="button"
@@ -146,7 +155,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   dismiss(toast.id);
                   await toast.action?.onAction();
                 }}
-                className="flex-shrink-0 min-h-11 px-3 rounded-lg font-semibold text-brand-text hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                className={`flex-shrink-0 min-h-11 px-3 rounded-lg font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                  toast.tone === 'celebrate'
+                    ? 'bg-[#2a1405] text-[#fdf3e3]'
+                    : 'text-brand-text hover:bg-surface-sunken'
+                }`}
               >
                 {toast.action.label}
               </button>
@@ -155,7 +168,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss"
-              className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-lg text-ink-muted hover:bg-surface-sunken focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              className="flex-shrink-0 w-11 h-11 flex items-center justify-center rounded-lg opacity-70 hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <svg
                 className="w-4 h-4"

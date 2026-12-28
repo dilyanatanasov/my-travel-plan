@@ -535,7 +535,7 @@ function NextChapterPage({ side, number }: PageProps) {
         </div>
         <Link
           to="/search"
-          className="mt-auto self-start inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-secondary-600 text-white text-[14px] font-medium hover:bg-secondary-700"
+          className="mt-auto self-start inline-flex items-center gap-2 min-h-11 px-4 rounded-lg bg-secondary-600 text-white text-[14px] font-medium hover:brightness-110"
         >
           Where to next?
           <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

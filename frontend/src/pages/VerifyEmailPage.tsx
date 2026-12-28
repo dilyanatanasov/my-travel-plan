@@ -46,17 +46,17 @@ function VerifyEmailPage() {
 
   const body = !token ? (
     <p className="text-sm text-ink-muted leading-relaxed">
-      This link is missing its token — try copying the whole link from the
+      This link is missing its token - try copying the whole link from the
       email into the address bar.
     </p>
   ) : isSuccess ? (
     <div className="space-y-3">
       <p className="text-sm text-ink leading-relaxed" role="status">
-        Your email is verified — sharing is unlocked.
+        Your email is verified - sharing is unlocked.
       </p>
       <Link
         to={isGuest ? '/login' : '/'}
-        className="flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+        className="flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:brightness-110"
       >
         {isGuest ? 'Sign in' : 'Back to your map'}
       </Link>

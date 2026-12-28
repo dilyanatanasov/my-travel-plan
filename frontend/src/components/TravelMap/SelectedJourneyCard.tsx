@@ -1,4 +1,5 @@
 import type { FlightJourney } from '../../types';
+import { journeyTitle } from '../../features/poster/tripWords';
 import { formatJourneyDate } from '../../utils/journeyDate';
 import { legEndpoints } from '../FlightMap/routeUtils';
 import MapCard, { MapCardClose } from './MapCard';
@@ -39,6 +40,7 @@ function SelectedJourneyCard({
     0
   );
 
+  const title = journeyTitle(journey);
   const date = formatJourneyDate(journey);
 
   return (
@@ -51,9 +53,14 @@ function SelectedJourneyCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-mono text-sm font-semibold break-words leading-snug">
-            {route}
+          <p className="font-display text-xl break-words leading-tight">
+            {title || route}
           </p>
+          {title && (
+            <p className="font-mono text-xs map-glass-muted mt-0.5 break-words">
+              {route}
+            </p>
+          )}
           <p className="text-xs map-glass-muted mt-0.5">
             {date ? `${date} · ` : ''}
             {legs.length} {legs.length === 1 ? 'leg' : 'legs'} ·{' '}

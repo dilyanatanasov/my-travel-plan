@@ -30,7 +30,6 @@ function PlayPanel() {
       <DailyCard />
 
       <section>
-        <h3 className="text-sm font-medium text-ink mb-2">Duels</h3>
         {token ? (
           <DuelSection myToken={token} />
         ) : (
@@ -39,24 +38,27 @@ function PlayPanel() {
             link, so say that and offer the way there rather than
             hiding the whole feature from anyone who has not made one.
           */
-          <div className="rounded-2xl border border-line bg-surface p-4">
-            <p className="text-sm text-ink-muted">
+          <div className="rounded-2xl bg-[#5a1c38] text-[#fbdcc9] p-5">
+            <h3 className="font-display text-3xl leading-none text-white mb-2">
+              Map duels
+            </h3>
+            <p className="text-sm">
               Duels put your map against a friend's, side by side. They
               travel on your share link, so you need one first.
             </p>
             {isGuest ? (
-              <p className="text-xs text-ink-subtle mt-2">
+              <p className="text-sm font-semibold mt-3 text-white">
                 Create an account to share your map and start duelling.
               </p>
             ) : !user?.emailVerified ? (
-              <p className="text-xs text-ink-subtle mt-2">
+              <p className="text-sm font-semibold mt-3 text-white">
                 Verify your email to unlock sharing, then come back here.
               </p>
             ) : (
               <Link
                 to="/"
                 state={{ section: 'share' }}
-                className="inline-flex items-center mt-3 min-h-10 px-3 rounded-xl bg-secondary-600 text-white text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-600"
+                className="inline-flex items-center mt-3 min-h-10 px-3 rounded-full bg-[#fffaf1] text-[#5a1c38] text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-secondary-600"
               >
                 Create a share link
               </Link>

@@ -105,7 +105,7 @@ function TripResultCard({ flight, judgement }: TripResultCardProps) {
             </p>
           </div>
           <div className="flex-shrink-0 sm:text-right">
-            <p className="text-2xl font-bold text-ink tabular-nums">
+            <p className="font-display text-2xl text-ink tabular-nums">
               ~${Math.round(flight.lowestPrice)}
             </p>
             <div className="mt-2 flex flex-col gap-1.5">
@@ -121,7 +121,7 @@ function TripResultCard({ flight, judgement }: TripResultCardProps) {
                   href={ticket.deepLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 whitespace-nowrap"
+                  className="inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110 whitespace-nowrap"
                 >
                   {ticket.label}
                   {ticket.price !== null && ` · ~$${Math.round(ticket.price)}`}
@@ -189,7 +189,7 @@ function TripResultCard({ flight, judgement }: TripResultCardProps) {
 
         <div className="flex-shrink-0 sm:text-right">
           <div className="flex items-baseline justify-between sm:justify-end gap-2">
-            <p className="text-2xl font-bold text-ink tabular-nums">
+            <p className="font-display text-2xl text-ink tabular-nums">
               ${Math.round(flight.lowestPrice)}
             </p>
             <p className="text-[11px] text-ink-subtle">
@@ -204,7 +204,7 @@ function TripResultCard({ flight, judgement }: TripResultCardProps) {
                   href={ticket.deepLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 whitespace-nowrap"
+                  className="inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110 whitespace-nowrap"
                 >
                   {ticket.label} · ${Math.round(ticket.price)}
                 </a>
@@ -216,7 +216,7 @@ function TripResultCard({ flight, judgement }: TripResultCardProps) {
                 href={booking.deepLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 whitespace-nowrap"
+                className="mt-2 inline-flex items-center justify-center min-h-9 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110 whitespace-nowrap"
               >
                 Book on {booking.agentName}
               </a>

@@ -1,5 +1,6 @@
 import { legFlightSeconds, STOP_PAUSE_SECONDS } from '../TravelMap/useJourneyReplay';
-import { flightEase } from './flightMotion';
+import { swellShare, travelEase } from './flightMotion';
+import type { TravelMode } from '../../types';
 
 /**
  * The SMIL timeline for one journey's plane: fly a leg (time from its own
@@ -27,8 +28,8 @@ export interface TimelineLeg {
   distanceKm: number;
   /** Length of the track on the ground, for the shadow; screenLen if absent. */
   groundLen?: number;
-  /** Eases into take-off and landing. Ground vehicles keep one speed. */
-  airborne?: boolean;
+  /** How it sets off and arrives; without one it keeps a single speed. */
+  mode?: TravelMode;
 }
 
 export interface FlightTimeline {
@@ -50,6 +51,11 @@ export interface FlightTimeline {
 const CRUISE_SCALE = '1.9';
 /** Straight steps per eased leg: enough that the joins cannot be seen. */
 const EASE_STEPS = 12;
+/** Ground vehicles change speed in a shorter stretch, so they need more. */
+const GROUND_EASE_STEPS = 24;
+
+const stepsFor = (mode: TravelMode) =>
+  mode === 'flight' ? EASE_STEPS : GROUND_EASE_STEPS;
 
 export function buildFlightTimeline(
   legs: TimelineLeg[],
@@ -101,17 +107,19 @@ export function buildFlightTimeline(
       not see the train at all (2026-08-18). The mid-leg swell is a
       VISIBILITY device, not an altitude claim; every vehicle deserves it.
     */
+    const swell = swellShare(d.mode ?? 'flight');
     altitudeValuesArr.push(CRUISE_SCALE, CRUISE_SCALE, '1');
     altitudeKeyTimesArr.push(
-      ((t + 0.3 * legT) / totalSeconds).toFixed(4),
-      ((t + 0.7 * legT) / totalSeconds).toFixed(4),
+      ((t + swell * legT) / totalSeconds).toFixed(4),
+      ((t + (1 - swell) * legT) / totalSeconds).toFixed(4),
       ((t + legT) / totalSeconds).toFixed(4),
     );
-    if (d.airborne) {
-      for (let k = 1; k < EASE_STEPS; k++) {
-        const eased = flightEase(k / EASE_STEPS);
+    if (d.mode) {
+      const steps = stepsFor(d.mode);
+      for (let k = 1; k < steps; k++) {
+        const eased = travelEase(d.mode, k / steps);
         mark(
-          t + (k / EASE_STEPS) * legT,
+          t + (k / steps) * legT,
           len + eased * d.screenLen,
           ground + eased * groundOf(d),
         );
@@ -181,5 +189,33 @@ export function delayTrail(
   return {
     values: outValues.map((n) => n.toFixed(4)).join(';'),
     keyTimes: outTimes.map((n) => (Number.isInteger(n) ? String(n) : n.toFixed(4))).join(';'),
+  };
+}
+
+/**
+ * A stretch of foam that follows a ferry: a dash of `length` on a path with
+ * pathLength 1, for the slice of the journey's clock that the leg takes.
+ */
+export function buildWake(
+  leg: { start: number; end: number },
+  length: number,
+): { dashOffsets: string; keyTimes: string; fadeTimes: string } {
+  const span = leg.end - leg.start;
+  const offsets = [length.toFixed(4)];
+  const times = ['0'];
+  for (let k = 0; k <= GROUND_EASE_STEPS; k++) {
+    const u = k / GROUND_EASE_STEPS;
+    offsets.push((length - travelEase('ferry', u)).toFixed(4));
+    times.push(Math.min(leg.start + u * span, 1).toFixed(4));
+  }
+  offsets.push((length - 1).toFixed(4));
+  times.push('1');
+  return {
+    dashOffsets: offsets.join(';'),
+    keyTimes: times.join(';'),
+    // Hidden, building up, full, gone as it docks, hidden.
+    fadeTimes: [0, leg.start, leg.start + span * 0.15, leg.end - span * 0.2, leg.end, 1]
+      .map((time) => Math.min(time, 1).toFixed(4))
+      .join(';'),
   };
 }

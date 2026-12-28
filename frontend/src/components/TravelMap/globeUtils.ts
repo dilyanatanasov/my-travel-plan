@@ -2,7 +2,7 @@ import { geoDistance, geoInterpolate, type GeoProjection } from 'd3-geo';
 import type { FlightJourney, TravelMode } from '../../types';
 import { legFlightSeconds, STOP_PAUSE_SECONDS } from './useJourneyReplay';
 import { legEndpoints, legMode } from '../FlightMap/routeUtils';
-import { flightEase, isAirborne } from '../FlightMap/flightMotion';
+import { isAirborne, swellShare, travelEase } from '../FlightMap/flightMotion';
 import {
   modeMedium,
   terrainWaypointsSync,
@@ -244,11 +244,11 @@ function sampleArc(
   }
 }
 
-/** Same shape as the flat plane's altitude keyframes: climb to 30%, cruise, descend from 70%. */
-function altitudeAt(fraction: number): number {
-  if (fraction < 0.3) return 1 + 0.9 * (fraction / 0.3);
-  if (fraction < 0.7) return 1.9;
-  return 1.9 - 0.9 * ((fraction - 0.7) / 0.3);
+/** Same shape as the flat map's altitude keyframes: grow, hold, shrink. */
+function altitudeAt(fraction: number, swell: number): number {
+  if (fraction < swell) return 1 + 0.9 * (fraction / swell);
+  if (fraction < 1 - swell) return 1.9;
+  return 1.9 - 0.9 * ((fraction - (1 - swell)) / swell);
 }
 
 /** Where the plane is `t` seconds into the journey. */
@@ -267,12 +267,12 @@ export function samplePlaneFrame(
       // mid-leg - the "altitude" is a visibility device, and a train
       // held at ground size was invisible (owner, 2026-08-18).
       const clock = Math.max(0, (t - seg.startS) / (seg.endS - seg.startS));
-      const f = isAirborne(seg.mode) ? flightEase(clock) : clock;
+      const f = travelEase(seg.mode, clock);
       sampleArc(seg.interpolate, f, trail);
       return {
         position: seg.interpolate(f),
         ahead: seg.interpolate(Math.min(f + 0.01, 1.001)),
-        altitude: altitudeAt(clock),
+        altitude: altitudeAt(clock, swellShare(seg.mode)),
         trail,
         done: false,
         mode: seg.mode,
@@ -472,8 +472,10 @@ export function searchFraming(
 
 /** How far from the middle of the view a stop still counts as in sight. */
 const IN_SIGHT_DEG = 50;
-/** Shorter than this on screen, a route is a smudge. */
-const LEGIBLE_PX = 70;
+/** A trip spanning less of the free width than this is brought closer. */
+const LEGIBLE_SHARE = 0.45;
+/** Close enough for a city-to-city drive, with whole countries still in view. */
+const MAX_JOURNEY_ZOOM = 14;
 
 /** The middle of a set of places on the ball, and how far the farthest is. */
 export function spreadOf(points: [number, number][]): {
@@ -520,14 +522,15 @@ export function journeyFraming(
     const away = geoDistance(from, point);
     return away * DEG < IN_SIGHT_DEG && Math.sin(away) * scale < roomPx;
   });
-  const isLegible = 2 * Math.sin(Math.min(reachDeg, 90) / DEG) * scale > LEGIBLE_PX;
+  const isLegible = 2 * Math.sin(Math.min(reachDeg, 90) / DEG) * scale >
+    LEGIBLE_SHARE * 2 * roomPx;
   if (inSight && isLegible) return null;
   // 0.72: the arcs rise off the ball, and stop names need a margin.
   const zoom =
     reachDeg >= 89
       ? MIN_GLOBE_ZOOM
-      : (roomPx * 0.72) / (baseRadius * Math.sin(Math.max(reachDeg, 2) / DEG));
-  return { center, zoom: clampGlobeZoom(Math.min(zoom, 4)) };
+      : (roomPx * 0.72) / (baseRadius * Math.sin(Math.max(reachDeg, 1) / DEG));
+  return { center, zoom: clampGlobeZoom(Math.min(zoom, MAX_JOURNEY_ZOOM)) };
 }
 
 /**

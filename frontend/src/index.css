@@ -375,10 +375,20 @@ select option {
     background-image: linear-gradient(#0b3133, #1c6a68);
   }
 
+  /* The browser's own greys, brought into the palette. */
+  ::placeholder {
+    color: rgb(var(--color-ink-subtle));
+    opacity: 1;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: rgb(var(--color-brand-600));
+  }
+
   .map-glass {
-    /* 0.85, not 0.72: text on this panel composites against the map showing
-       through, and muted ink measured 3.27:1 against a mid-tone map. */
-    background-color: rgb(var(--color-surface) / 0.85);
+    /* Nearly solid: the sea behind it is deep teal, and any more of it
+       showing through turns the panel and its muted text grey. */
+    background-color: rgb(var(--color-surface) / 0.96);
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     border-color: rgb(var(--color-ink) / 0.1);
@@ -386,30 +396,25 @@ select option {
   }
 
   .map-glass-hover:hover {
-    background-color: rgb(var(--color-ink) / 0.06);
+    background-color: rgb(var(--color-surface-sunken));
   }
 
   .map-glass-muted {
     color: rgb(var(--color-ink-muted));
   }
 
-  /* Over the teal sky a see-through panel turns grey. */
-  .bg-globe-sky .map-glass {
-    background-color: rgb(var(--color-surface) / 0.96);
-  }
-
-  /* Dark theme: the map is near-black, so white cards would read as holes
+  /* Dark theme: the page around the map is near-black, so white cards would read as holes
      punched in it. */
   .dark .map-glass {
-    /* Canvas, not surface: the panel has to sink into the near-black map
-       rather than sit on it as a lighter slab. */
+    /* Canvas, not surface: the panel sinks into the map rather than
+       sitting on it as a lighter slab. */
     background-color: rgb(var(--color-canvas) / 0.85);
     border-color: rgb(var(--color-ink) / 0.12);
     color: rgb(var(--color-ink));
   }
 
   .dark .map-glass-hover:hover {
-    background-color: rgb(var(--color-ink) / 0.08);
+    background-color: rgb(var(--color-surface-sunken));
   }
 
   .dark .map-glass-muted {
@@ -436,7 +441,7 @@ select option {
 
   /* Form controls inside map glass. */
   .map-glass-field {
-    background-color: rgb(var(--color-surface) / 0.85);
+    background-color: rgb(var(--color-surface) / 0.96);
     border-color: rgb(var(--color-ink) / 0.14);
     color: rgb(var(--color-ink));
   }

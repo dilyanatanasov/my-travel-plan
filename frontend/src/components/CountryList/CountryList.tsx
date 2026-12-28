@@ -33,7 +33,7 @@ function CountryList({
   if (isLoading) {
     return (
       <div>
-        <h2 className="text-lg font-semibold text-ink mb-4">
+        <h2 className="font-display text-xl text-ink mb-4">
           Visited Countries
         </h2>
         <div className="animate-pulse space-y-3">
@@ -64,17 +64,19 @@ function CountryList({
     // panel, which supplies both. Nesting them produced a card in a card and
     // a scrollbar inside a scrollbar.
     <div>
-      <h3 className="text-sm font-medium text-ink mb-2">
+      <h3 className="font-display text-xl text-ink mb-3">
         Your countries
-        <span className="ml-2 font-normal text-ink-subtle">
+        <span className="ml-2 font-sans text-sm text-ink-muted">
           ({visits.length})
         </span>
       </h3>
 
       {visits.length === 0 ? (
-        <div className="p-6 text-center text-ink-muted">
-          <p>No countries visited yet.</p>
-          <p className="text-sm mt-1">
+        <div className="rounded-2xl bg-globe-sky px-6 py-10 text-[#cfe0d9]">
+          <p className="font-display text-3xl leading-tight text-[#fdf3e3]">
+            No countries yet
+          </p>
+          <p className="mt-2">
             Search above, or tap a country on the map.
           </p>
         </div>

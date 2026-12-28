@@ -68,7 +68,7 @@ function DiscoveryPanel({ onShowOnMap }: DiscoveryPanelProps) {
           <span className="font-medium text-ink">
             {origin.city} <span className="font-mono">{origin.iata}</span>
           </span>
-          {' '}— your home airport.
+          {' '}- your home airport.
         </p>
         {/*
           The honesty line D1 requires. These are cached observations of other
@@ -77,7 +77,7 @@ function DiscoveryPanel({ onShowOnMap }: DiscoveryPanelProps) {
         */}
         <p className="text-xs text-ink-subtle mt-1">
           This feature is in beta: prices are the cheapest fares other
-          travellers found recently — indicative, not live quotes.
+          travellers found recently - indicative, not live quotes.
         </p>
       </div>
 

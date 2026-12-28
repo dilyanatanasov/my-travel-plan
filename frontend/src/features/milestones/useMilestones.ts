@@ -121,7 +121,7 @@ export function useMilestones({
       seen.add(key);
       hits.push({
         key,
-        message: `${row.continent}, complete — every country on the map.`,
+        message: `${row.continent}, complete: every country on the map.`,
       });
     }
 
@@ -137,7 +137,7 @@ export function useMilestones({
     // One at a time: several at once would stack and read as spam.
     const best = hits[hits.length - 1];
     showToast(best.message, {
-      tone: 'success',
+      tone: 'celebrate',
       durationMs: 8000,
       action: {
         label: 'Share it',

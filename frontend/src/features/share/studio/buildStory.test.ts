@@ -140,4 +140,11 @@ describe('buildTripStory', () => {
     expect(story.trips[0].legs.map((l) => l.to.name)).toEqual(['Munich', 'Tokyo', 'Sofia']);
     expect(story.countries.map((c) => c.name)).toEqual(['Germany', 'Japan']);
   });
+
+  it('is named after its last stop when it does not come back', () => {
+    const story = buildTripStory(trip([SOF, NRT, MUC], '2027-04-02'), countries, 'BG');
+    expect(story.title).toBe('Tokyo');
+    const oneWay = buildTripStory(trip([MUC, FCO, SOF], '2027-04-02'), countries, 'BG');
+    expect(oneWay.title).toBe('Sofia');
+  });
 });

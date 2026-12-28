@@ -99,7 +99,7 @@ function DateEditor({
 
 /** Route chain, e.g. SOF → AMS → KEF. */
 function routeLabel(journey: FlightJourney): string {
-  return journeyRouteLabel(journey) || '—';
+  return journeyRouteLabel(journey) || '-';
 }
 
 /**

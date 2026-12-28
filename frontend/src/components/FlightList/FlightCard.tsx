@@ -30,6 +30,7 @@ import {
 import { useAirportForCity } from '../FlightForm/useAirportForCity';
 import { useCityForAirport } from '../FlightForm/useCityForAirport';
 import { journeyRouteLabel, legEndpoints, legMode } from '../FlightMap/routeUtils';
+import { journeyTitle } from '../../features/poster/tripWords';
 import ModeIcon, { CityIcon } from '../ui/ModeIcon';
 import StopPhotoControl from '../../features/flights/StopPhotoControl';
 
@@ -296,6 +297,7 @@ function FlightCard({
     }
   };
   const routeString = journeyRouteLabel(journey);
+  const title = journeyTitle(journey);
 
   const totalDistance = journey.legs.reduce(
     (sum, leg) => sum + (Number(leg.distanceKm) || 0),
@@ -313,8 +315,8 @@ function FlightCard({
           <div className="flex items-center gap-2 mb-1">
             {/* A seven-leg route is long. Smaller and tighter on mobile so it
                 wraps to two readable lines rather than sprawling. */}
-            <span className="font-mono text-sm sm:text-lg font-semibold text-ink leading-snug break-words">
-              {routeString}
+            <span className="font-display text-xl text-ink leading-tight break-words">
+              {title || routeString}
             </span>
             {journey.isRoundTrip && (
               <span className="px-2 py-0.5 text-xs bg-brand-100 text-brand-700 rounded-full whitespace-nowrap flex-shrink-0">
@@ -322,6 +324,11 @@ function FlightCard({
               </span>
             )}
           </div>
+          {title && (
+            <p className="font-mono text-xs text-ink-muted mb-1 break-words">
+              {routeString}
+            </p>
+          )}
           <div className="flex items-center gap-4 text-sm text-ink-muted">
             <span>{formatDate()}</span>
             <span>{Math.round(totalDistance).toLocaleString()} km</span>
@@ -719,7 +726,7 @@ function FlightCard({
             <button
               onClick={saveEdit}
               disabled={isSaving}
-              className="min-h-10 px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50"
+              className="min-h-10 px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110 disabled:opacity-50"
             >
               {isSaving ? 'Saving…' : 'Save'}
             </button>

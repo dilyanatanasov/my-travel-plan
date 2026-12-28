@@ -326,8 +326,15 @@ describe('journeyFraming', () => {
   const overSofia: GlobeCamera = { rotation: [-23.4, -42.7], zoom: 1 };
 
   it('leaves the camera alone when the route is in sight', () => {
-    const close = { ...overSofia, zoom: 3 };
+    const close: GlobeCamera = { rotation: [-17.8, -42.4], zoom: 8 };
     expect(journeyFraming(close, [SOF, FCO], 175, 195)).toBeNull();
+  });
+  it('brings a drive as close as a flight, within reason', () => {
+    const MIL: [number, number] = [9.19, 45.46];
+    const VCE: [number, number] = [12.33, 45.44];
+    const zoom = journeyFraming(overSofia, [MIL, VCE], 175, 195)!.zoom;
+    expect(zoom).toBeGreaterThan(8);
+    expect(zoom).toBeLessThanOrEqual(14);
   });
   it('comes closer to a hop too short to see', () => {
     expect(journeyFraming(overSofia, [SOF, FCO], 175, 195)!.zoom).toBeGreaterThan(2);

@@ -72,9 +72,9 @@ function DuelSection({ myToken }: { myToken: string }) {
   };
 
   return (
-    <div className="bg-surface border border-line rounded-2xl p-4 shadow-sm">
-      <p className="text-sm font-semibold text-ink">Map duels</p>
-      <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+    <div className="bg-[#5a1c38] text-[#fbdcc9] rounded-2xl p-5">
+      <p className="font-display text-3xl leading-none text-white">Map duels</p>
+      <p className="text-sm mt-2 leading-relaxed">
         Compare maps head to head. Send your challenge link, or paste a
         friend's map link to start one.
       </p>
@@ -82,7 +82,7 @@ function DuelSection({ myToken }: { myToken: string }) {
       <button
         type="button"
         onClick={handleShareChallenge}
-        className="mt-3 flex items-center justify-center gap-2 w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+        className="mt-3 flex items-center justify-center gap-2 w-full min-h-11 rounded-full bg-[#fffaf1] text-[#5a1c38] text-sm font-bold hover:bg-white"
       >
         <svg
           className="w-4 h-4 flex-shrink-0"
@@ -115,24 +115,24 @@ function DuelSection({ myToken }: { myToken: string }) {
         <button
           type="button"
           onClick={handleStartDuel}
-          className="flex-shrink-0 min-h-10 px-3 text-xs font-medium text-brand-700 hover:bg-brand-50 rounded-lg"
+          className="flex-shrink-0 min-h-10 px-3 text-xs font-medium text-white hover:bg-white/10 rounded-lg"
         >
           Duel
         </button>
       </div>
 
       {savedDuels.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-line space-y-1">
-          <p className="text-xs font-semibold text-ink">Saved duels</p>
+        <div className="mt-3 pt-3 border-t border-white/20 space-y-1">
+          <p className="text-sm font-semibold text-white">Saved duels</p>
           {savedDuels.map((duel) => (
             <div key={duel.token} className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => navigate(`/duel/${myToken}/${duel.token}`)}
-                className="flex-1 min-w-0 min-h-10 px-2 text-left text-xs text-ink hover:bg-surface-sunken rounded-lg truncate"
+                className="flex-1 min-w-0 min-h-10 px-2 text-left text-sm text-white hover:bg-white/10 rounded-lg truncate"
               >
                 vs <span className="font-medium">{duel.displayName}</span>
-                <span className="text-ink-subtle">
+                <span className="text-[#fbdcc9]">
                   {' '}
                   · {duel.countries}{' '}
                   {duel.countries === 1 ? 'country' : 'countries'}
@@ -142,7 +142,7 @@ function DuelSection({ myToken }: { myToken: string }) {
                 type="button"
                 onClick={() => void removeDuel(duel.token)}
                 aria-label={`Remove duel with ${duel.displayName}`}
-                className="flex-shrink-0 p-1.5 text-ink-subtle hover:text-danger rounded"
+                className="flex-shrink-0 p-1.5 text-[#fbdcc9] hover:text-white rounded"
               >
                 ✕
               </button>

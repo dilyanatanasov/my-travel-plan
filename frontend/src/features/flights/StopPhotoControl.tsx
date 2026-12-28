@@ -84,7 +84,7 @@ function StopPhotoControl({ legId }: { legId: number }) {
             onClick={handleRemove}
             aria-label="Remove this stop's photo"
             title="Remove photo"
-            className="absolute -top-1.5 -right-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-surface border border-line text-ink-subtle hover:text-red-500 text-[9px] leading-none"
+            className="absolute -top-1.5 -right-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-surface border border-line text-ink-subtle hover:text-danger text-[9px] leading-none"
           >
             ✕
           </button>

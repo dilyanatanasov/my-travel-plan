@@ -56,7 +56,7 @@ function ResetPasswordPage() {
       >
         <p className="text-sm text-ink-muted leading-relaxed">
           Try copying the whole link from the email into the address bar, or
-          request a fresh one — it only takes a minute.
+          request a fresh one - it only takes a minute.
         </p>
       </AuthLayout>
     );

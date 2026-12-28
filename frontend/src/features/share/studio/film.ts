@@ -1,4 +1,5 @@
 import { bestView } from '../../../components/TravelMap/globeUtils';
+import { travelEase } from '../../../components/FlightMap/flightMotion';
 import { geoDistance } from 'd3-geo';
 import { tripDestination } from './buildStory';
 import {
@@ -63,6 +64,10 @@ export interface FilmPlan {
   duration: number;
   totalKm: number;
 }
+
+/** A film's planes swoop harder than the map's; the rest move as they do there. */
+const paced = (mode: StoryLeg['mode'], t: number) =>
+  mode === 'flight' ? ease(t) : travelEase(mode, t);
 
 /** Countries nobody had seen yet come first, then the longest; kept in order. */
 export function featuredLegs(story: ShareStory, max = MAX_FILM_LEGS): StoryLeg[] {
@@ -146,7 +151,10 @@ interface Key {
 /** Camera keys in time order, longitudes unrolled so it never spins the long way. */
 function cameraPath(plan: FilmPlan, routes: Route[], story: ShareStory): Key[] {
   // Close enough to follow a short hop, never so close that it stops being a globe.
-  const closeness = (span: number) => clamp(540 / (span + 0.25), 470, 1700);
+  // A single trip may be a drive, so there the camera goes much closer.
+  const isTrip = story.kind === 'trip';
+  const closeness = (span: number) =>
+    isTrip ? clamp(540 / (span + 0.1), 470, 3000) : clamp(540 / (span + 0.25), 470, 1700);
   const first = plan.legs[0].leg.from;
   const keys: Key[] = [
     { at: 0, lon: first.lon - 18, lat: first.lat * 0.55, R: 410 },
@@ -168,7 +176,7 @@ function cameraPath(plan: FilmPlan, routes: Route[], story: ShareStory): Key[] {
   const lat = clamp(view.lat - 6, -45, 45);
   // A year spent in one corner of the world ends closer to that corner.
   const reach = Math.max(...every.map((p) => geoDistance(p, [view.lon, view.lat])), 0.05);
-  const R = clamp(420 / Math.sin(Math.min(reach, Math.PI / 2)), 500, story.kind === 'trip' ? 1000 : 640);
+  const R = clamp(420 / Math.sin(Math.min(reach, Math.PI / 2)), 500, isTrip ? 2200 : 640);
   keys.push({ at: plan.back + PULL_BACK - 0.1, lon: view.lon - 6, lat, R });
   keys.push({ at: plan.duration, lon: view.lon + 8, lat, R });
   for (let i = 1; i < keys.length; i++) {
@@ -297,7 +305,7 @@ export async function createFilm(
         color: CREAM,
         width: landed ? 4.8 : 8,
         shadow: '#1a0f05',
-        upTo: ease(clamp((s - from) / (land - from))),
+        upTo: paced(plan.legs[i].leg.mode, clamp((s - from) / (land - from))),
         fade: !landed,
         alpha: 1 - finale,
       });
@@ -320,7 +328,7 @@ export async function createFilm(
       const { leg, start: from, land } = current;
       const done = clamp((s - from) / (land - from));
       const size = clamp(routes[index].span * cam.R * 0.5, 56, 92);
-      drawTraveller(g, cam, routes[index], ease(done), size, INK_TEAL, s * 1000);
+      drawTraveller(g, cam, routes[index], paced(leg.mode, done), size, INK_TEAL, s * 1000);
       const ripple = clamp((s - land + 0.1) / 0.4);
       const at = lift(cam, leg.to.lon, leg.to.lat);
       if (ripple > 0 && ripple < 1 && at.seen) {
@@ -362,7 +370,7 @@ export async function createFilm(
       drawText(g, caption.leg.to.name, WIDTH / 2, 256 + 24 * (1 - shown), 132, CREAM, big);
       drawText(g, `from ${caption.leg.from.name}`, WIDTH / 2, 340, 48, MIST, centre);
       if (s < plan.back) g.globalAlpha = 1;
-      const flown = ease(clamp((s - caption.start) / (caption.land - caption.start)));
+      const flown = paced(caption.leg.mode, clamp((s - caption.start) / (caption.land - caption.start)));
       drawText(g, `${formatKm(mix(caption.kmBefore, caption.kmAfter, flown))} km`, WIDTH / 2, HEIGHT - 210, 92, CREAM, big);
       drawText(g, 'mycontrail.com', WIDTH / 2, HEIGHT - 130, 38, MIST, centre);
     } else {

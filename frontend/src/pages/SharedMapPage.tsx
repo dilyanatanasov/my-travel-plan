@@ -15,7 +15,7 @@ import type { Airport } from '../types';
 function StatTile({ value, label }: { value: string; label: string }) {
   return (
     <div className="bg-surface rounded-lg px-4 py-3 border border-line">
-      <div className="text-xl sm:text-2xl font-bold text-ink">{value}</div>
+      <div className="font-display text-2xl sm:text-3xl text-secondary-text">{value}</div>
       <div className="text-xs sm:text-sm text-ink-muted">{label}</div>
     </div>
   );
@@ -99,7 +99,7 @@ function SharedMapPage() {
     return (
       <div className="scroll-page bg-canvas flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
-          <h1 className="text-2xl font-bold text-ink mb-2">
+          <h1 className="font-display text-2xl text-ink mb-2">
             This map isn't available
           </h1>
           <p className="text-ink-muted mb-6">
@@ -107,7 +107,7 @@ function SharedMapPage() {
           </p>
           <Link
             to="/?ref=share"
-            className="inline-flex items-center min-h-11 px-4 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700"
+            className="inline-flex items-center min-h-11 px-4 rounded-lg bg-brand-600 text-white font-medium hover:brightness-110"
           >
             Go to myContrail
           </Link>
@@ -120,19 +120,19 @@ function SharedMapPage() {
 
   return (
     <div className="scroll-page bg-canvas">
-      <header className="bg-surface border-b border-line">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <header className="bg-globe-sky">
+        <div className="max-w-6xl mx-auto px-4 py-6 sm:py-8 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold text-ink truncate">
+            <h1 className="font-display text-3xl sm:text-4xl leading-tight text-[#fdf3e3] break-words">
               {data.displayName}'s travel map
             </h1>
-            <p className="text-sm text-ink-muted">
+            <p className="mt-1 text-[#cfe0d9]">
               {stats.countriesVisited} countries · {stats.worldPercent}% of the world
             </p>
           </div>
           <Link
             to="/register?ref=share"
-            className="flex-shrink-0 inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+            className="flex-shrink-0 inline-flex items-center min-h-11 px-3 sm:px-4 rounded-full bg-[#f6a06b] text-[#2a1405] text-sm font-bold hover:brightness-105"
           >
             Make your own
           </Link>

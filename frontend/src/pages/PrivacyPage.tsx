@@ -10,10 +10,10 @@ function PrivacyPage() {
     <div className="scroll-page bg-canvas">
       <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12">
         <div className="flex items-center justify-between gap-3 mb-6">
-          <h1 className="text-2xl font-bold text-ink">Privacy policy</h1>
+          <h1 className="font-display text-2xl text-ink">Privacy policy</h1>
           <Link
             to="/"
-            className="inline-flex items-center min-h-11 px-3 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50"
+            className="flex-shrink-0 inline-flex items-center min-h-11 px-4 rounded-full border border-line-strong text-sm font-semibold text-ink whitespace-nowrap hover:bg-surface-sunken"
           >
             Back to myContrail
           </Link>
@@ -41,8 +41,8 @@ function PrivacyPage() {
               in), or, if you sign in with Google, the account id and email
               address Google gives us for you; an optional display name; and
               the travel records you enter:
-              countries, flights, dates and notes. That is the product — a map
-              of your travels — and it is processed only to show it to you and
+              countries, flights, dates and notes. That is the product - a map
+              of your travels - and it is processed only to show it to you and
               to whoever you explicitly share it with. Legal basis: performing
               the service you signed up for.
             </p>
@@ -54,7 +54,7 @@ function PrivacyPage() {
               No advertising, no tracking cookies, no data sales, no
               third-party analytics scripts. Our usage statistics run on
               self-hosted, cookieless software (Umami) that stores no personal
-              identifiers and no travel data — which is why there is no cookie
+              identifiers and no travel data - which is why there is no cookie
               banner: there is nothing to consent to. The only browser storage
               used is what signs you in and remembers preferences like your
               theme.
@@ -65,7 +65,7 @@ function PrivacyPage() {
             <h2>Sharing is opt-in, always</h2>
             <p>
               Your map is private until you create a share link. A share link
-              shows your countries and routes — never your notes, and never
+              shows your countries and routes - never your notes, and never
               your &ldquo;want to go&rdquo; list. Turning sharing off kills
               every existing link and duel immediately.
             </p>
@@ -98,7 +98,7 @@ function PrivacyPage() {
               everything as JSON, or delete your account and every record with
               it, immediately and permanently. You also have the right to
               correction (edit anything in the app), and to complain to a
-              supervisory authority — in Bulgaria, the Commission for Personal
+              supervisory authority - in Bulgaria, the Commission for Personal
               Data Protection (cpdp.bg).
             </p>
           </section>

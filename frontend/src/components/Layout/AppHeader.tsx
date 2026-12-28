@@ -14,7 +14,7 @@ export function BrandLockup() {
           as the smallest thing in the row - the one element that should
           never look subordinate. It steps back down at sm, where the
           wordmark returns and carries the weight. */}
-      <span className="flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-brand-600 text-white flex-shrink-0">
+      <span className="flex items-center justify-center w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-[#f6a06b] text-[#2a1405] flex-shrink-0">
         <BrandMark className="w-6 h-6 sm:w-5 sm:h-5" />
       </span>
       <span className="flex flex-col justify-center min-w-0">
@@ -33,7 +33,7 @@ export function BrandLockup() {
               page's only h1 away from screen readers on phones. This
               keeps the heading, and only its pixels step aside. */}
           <span className="sr-only sm:not-sr-only">
-            <span className="text-base sm:text-lg text-brand-600">my</span>
+            <span className="text-base sm:text-lg text-brand-text">my</span>
             Contrail
           </span>
         </h1>
@@ -67,7 +67,7 @@ function AppHeader() {
     /* Installed as a PWA there is no browser chrome above this, so the
        header itself has to clear the status bar / notch. */
     <header
-      className="flex-shrink-0 bg-surface border-b border-line z-40"
+      className="app-nav flex-shrink-0 bg-surface z-40"
       style={{ paddingTop: 'env(safe-area-inset-top)' }}
     >
       <div className="px-3 sm:px-4 lg:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
@@ -79,14 +79,10 @@ function AppHeader() {
             discovery, which is meant to be found — icon-only below sm to
             keep the header inside h-14.
           */}
-          {/* The discovery entry wears the secondary teal (owner,
-              2026-08-18): exploration is a different verb than the
-              terracotta record-keeping actions around it. */}
           <Link
             to="/search"
             aria-label="Where to next? (beta)"
-            className="flex items-center gap-1.5 min-h-11 px-3 rounded-lg border border-secondary-600/40
-              bg-secondary-soft/60 text-sm font-medium text-secondary-text hover:bg-secondary-soft"
+            className="flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:px-3 rounded-lg border border-line bg-surface text-sm font-medium text-ink-muted hover:text-ink hover:bg-surface-sunken"
           >
             <svg
               className="w-4 h-4 flex-shrink-0"
@@ -105,7 +101,7 @@ function AppHeader() {
             {/* Flight search is beta: fares are cached observations, not
                 live quotes — label it so nobody mistakes it for a booking
                 engine. Hidden below sm with the label it qualifies. */}
-            <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-full bg-secondary-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+            <span className="hidden sm:inline-block px-1.5 py-0.5 rounded-full bg-[#fdf3e3] text-[#0b3133] text-[10px] font-semibold uppercase tracking-wide">
               Beta
             </span>
           </Link>
@@ -177,7 +173,7 @@ function AppHeader() {
               <path d="M7.5 9.5h3M9 8v3M15.2 9.6h.01M17 12.2h.01M9.2 5.5h5.6a5 5 0 014.9 4l.8 5.2a2.7 2.7 0 01-2.7 3.1c-1 0-1.9-.5-2.4-1.4l-.5-.9H8.1l-.5.9c-.5.9-1.4 1.4-2.4 1.4a2.7 2.7 0 01-2.7-3.1l.8-5.2a5 5 0 014.9-4z" />
             </svg>
             {playStreak > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-secondary-600 text-white text-[10px] font-semibold tabular-nums">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#ffd23f] text-[#201e1d] text-[10px] font-semibold tabular-nums">
                 {playStreak}
               </span>
             )}

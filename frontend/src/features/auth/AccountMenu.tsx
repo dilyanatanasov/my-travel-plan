@@ -57,7 +57,7 @@ function AccountMenu() {
               // is the only always-visible reminder that nothing is saved yet,
               // and it costs no layout - a banner would eat scarce vertical
               // space on a phone, where the map is the product.
-              'flex items-center gap-1.5 min-h-11 px-3 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500'
+              'flex items-center gap-1.5 min-h-11 px-3 rounded-lg bg-[#f6a06b] text-[#2a1405] text-sm font-bold hover:brightness-105 focus:outline-none focus:ring-2 focus:ring-brand-500'
             : 'flex items-center gap-2 min-h-11 px-2 rounded-lg hover:bg-surface-sunken focus:outline-none focus:ring-2 focus:ring-brand-500'
         }
         aria-haspopup="menu"
@@ -84,7 +84,7 @@ function AccountMenu() {
           </>
         ) : (
           <>
-            <span className="w-8 h-8 rounded-full bg-brand-600 text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
+            <span className="w-8 h-8 rounded-full bg-[#fdf3e3] text-[#0b3133] flex items-center justify-center text-sm font-semibold flex-shrink-0">
               {initial}
             </span>
             <span className="hidden sm:block text-sm text-ink max-w-[10rem] truncate">
@@ -113,7 +113,7 @@ function AccountMenu() {
                 to="/register"
                 role="menuitem"
                 onClick={() => setIsOpen(false)}
-                className="mt-3 flex items-center justify-center w-full min-h-10 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+                className="mt-3 flex items-center justify-center w-full min-h-10 rounded-lg bg-[#fdf3e3] text-[#0b3133] text-sm font-medium hover:brightness-110"
               >
                 Create free account
               </Link>

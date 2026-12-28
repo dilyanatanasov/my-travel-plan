@@ -20,7 +20,7 @@ function SectionRail({ activeSection, onSelect }: SectionRailProps) {
         the search dropdown and the filter card are also z-30 and come later in
         the DOM, so they painted over the labels.
       */
-      className="hidden lg:flex relative z-40 flex-col items-center gap-1 w-16 flex-shrink-0 border-r border-line bg-surface py-3"
+      className="app-nav hidden lg:flex relative z-40 flex-col items-center gap-1 w-16 flex-shrink-0 bg-surface py-3"
     >
       {SECTIONS.map((section) => {
         const isActive = activeSection === section.id;
@@ -34,8 +34,8 @@ function SectionRail({ activeSection, onSelect }: SectionRailProps) {
                after the hover label below and say the same thing twice. */
             className={`group relative w-12 h-12 rounded-xl flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 ${
               isActive
-                ? 'bg-secondary-600 text-white'
-                : 'text-ink-subtle hover:bg-surface-sunken hover:text-ink-muted'
+                ? 'bg-[#fdf3e3] text-[#0b3133]'
+                : 'text-ink-muted hover:bg-surface-sunken hover:text-ink'
             }`}
           >
             {section.icon}
@@ -48,7 +48,7 @@ function SectionRail({ activeSection, onSelect }: SectionRailProps) {
             */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-full ml-2 px-2 py-1 rounded bg-ink text-canvas text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-30"
+              className="pointer-events-none absolute left-full ml-2 px-2 py-1 rounded bg-[#fdf3e3] text-[#0b3133] text-xs whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-30"
             >
               {section.label}
             </span>

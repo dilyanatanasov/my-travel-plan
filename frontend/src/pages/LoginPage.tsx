@@ -170,7 +170,7 @@ function LoginPage() {
             Look around without an account
           </button>
           <p className="text-xs text-ink-subtle mt-0.5">
-            Your saved map stays where it is — sign in any time to get it back.
+            Your saved map stays where it is - sign in any time to get it back.
           </p>
         </div>
       </form>

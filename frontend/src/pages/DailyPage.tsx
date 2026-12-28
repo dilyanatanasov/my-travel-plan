@@ -284,7 +284,7 @@ function DailyPage() {
       anonymousAction={
         <Link
           to="/register?ref=daily"
-          className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+          className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-[#f6a06b] text-[#2a1405] text-sm font-bold hover:brightness-105"
         >
           Make your own map
         </Link>
@@ -293,7 +293,7 @@ function DailyPage() {
       <div className="max-w-md mx-auto px-4 py-6 sm:py-10">
         <div className="flex items-end justify-between gap-3 mb-4">
           <div>
-            <h1 className="font-display font-normal text-2xl text-ink">
+            <h1 className="font-display font-normal text-3xl text-ink">
               Daily country
             </h1>
             {/* "in 6" read as "6 what?" (friend feedback 2026-08-17) —
@@ -332,7 +332,7 @@ function DailyPage() {
         {/* The shape. currentColor keeps it honest in both themes. */}
         {/* Capped height so shape + guesses + input fit a phone without
             scrolling (density budget applies off the map too). */}
-        <div className="bg-surface border border-line rounded-2xl shadow-sm p-2 text-brand-600 flex justify-center">
+        <div className="bg-[#ffd23f] rounded-2xl p-2 text-[#201e1d] flex justify-center">
           {silhouettePath ? (
             <svg
               viewBox="0 0 400 300"
@@ -342,7 +342,7 @@ function DailyPage() {
               <path d={silhouettePath} fill="currentColor" />
             </svg>
           ) : (
-            <div className="h-[32vh] flex items-center justify-center text-sm text-ink-muted">
+            <div className="h-[32vh] flex items-center justify-center text-sm">
               {candidates?.length === 0
                 ? 'Could not load the world - try a reload.'
                 : 'Drawing today’s mystery…'}
@@ -359,7 +359,7 @@ function DailyPage() {
             toward the answer
           </p>
         )}
-        <ul className="space-y-1.5">
+        <ul className="space-y-1.5 mt-3">
           {state.guesses.map((guess, index) => (
             <li
               key={index}

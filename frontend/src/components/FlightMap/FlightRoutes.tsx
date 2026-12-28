@@ -218,6 +218,20 @@ function FlightRoutes({
             />
             {/* The smooth path always exists: hidden under a wavy ferry
                 trail, it stays the honest track the video sampler reads. */}
+            {/* A second colour underneath: pale flights would vanish on land,
+                and teal overland lines at sea. */}
+            {!isFerry && !faded && (
+              <path
+                d={pathD}
+                data-decorative="true"
+                fill="none"
+                stroke={isLand ? colors.airportRing : colors.routeCasing}
+                strokeWidth={strokeWidth + getZoomAdjustedSize(isLand ? 1.6 : 1, zoom)}
+                strokeLinecap="round"
+                strokeOpacity={isLand ? 0.9 : 0.55}
+                pointerEvents="none"
+              />
+            )}
             <path
               d={pathD}
               fill="none"

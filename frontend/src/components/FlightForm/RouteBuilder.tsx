@@ -483,7 +483,7 @@ function RouteBuilder({ onSubmit, isLoading }: RouteBuilderProps) {
         */
         className={`w-full py-2 px-4 rounded-lg font-medium transition-colors ${
           isValid && !isLoading
-            ? 'bg-brand-600 text-white hover:bg-brand-700'
+            ? 'bg-brand-600 text-white hover:brightness-110'
             : 'bg-surface-sunken text-ink-muted cursor-not-allowed'
         }`}
       >

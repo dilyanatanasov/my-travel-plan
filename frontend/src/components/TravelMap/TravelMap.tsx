@@ -108,14 +108,11 @@ interface TravelMapProps {
   isCovered?: boolean;
   /** Opens the full journey form, for what adding on the map leaves out. */
   onOpenJourneyForm?: () => void;
-  /** The page around the map dresses its footer to match. */
-  onGlobeModeChange?: (on: boolean) => void;
 }
 
 function TravelMap({
   isCovered = false,
   onOpenJourneyForm,
-  onGlobeModeChange,
 }: TravelMapProps) {
   // Data queries
   const { data: visits = [] } = useGetVisitsQuery();
@@ -142,7 +139,6 @@ function TravelMap({
     // Which mode, never what it shows.
     track('map_interact', { kind: on ? 'globe-on' : 'globe-off' });
   }, []);
-  useEffect(() => onGlobeModeChange?.(globeMode), [globeMode, onGlobeModeChange]);
   const [filters, setFilters] = useState<FlightFilters>(DEFAULT_FILTERS);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
 
@@ -780,7 +776,14 @@ function TravelMap({
     if (!journey) return;
     selectJourney(journey);
     clearFocus();
-  }, [focusedJourneyId, flights, clearFocus, selectJourney]);
+    // On the globe GlobeView turns to it; here a European trip is a dot
+    // until the camera comes closer.
+    const framing = fitToPoints(
+      (journey.legs ?? []).flatMap(legFramingPoints) as LonLat[],
+      { maxZoom: 24, fill: 0.5 },
+    );
+    if (framing && !globeMode) handleSearchFrame(framing.center, framing.zoom);
+  }, [focusedJourneyId, flights, clearFocus, selectJourney, globeMode, handleSearchFrame]);
 
   // A journey that was undone or deleted has nothing left to show.
   useEffect(() => {
@@ -983,7 +986,6 @@ function TravelMap({
   );
   const addFlightButton = !entry.isOpen && !replay.isActive && (
     <AddFlightButton
-      onGlobe={globeMode}
       yieldOnMobile={Boolean(
         countryCard || openStop || selectedJourney || isPhonePanelOpen,
       )}

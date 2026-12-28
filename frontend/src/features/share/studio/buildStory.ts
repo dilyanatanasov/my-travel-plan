@@ -172,7 +172,10 @@ export function tripDestination(legs: StoryLeg[]): StoryPlace | null {
   if (legs.length === 0) return null;
   const start: LonLatTuple = [legs[0].from.lon, legs[0].from.lat];
   const away = (p: StoryPlace) => geoDistance(start, [p.lon, p.lat]);
-  return legs.map((l) => l.to).reduce((best, p) => (away(p) > away(best) ? p : best));
+  const farthest = legs.map((l) => l.to).reduce((best, p) => (away(p) > away(best) ? p : best));
+  // A trip that does not come back is about where it ended.
+  const last = legs[legs.length - 1].to;
+  return away(last) > away(farthest) / 2 ? last : farthest;
 }
 
 /** One journey. The owner asked for it by name, so a future one is fine. */

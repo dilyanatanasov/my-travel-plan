@@ -5,19 +5,19 @@
  * of the app currently fails — see the mobile pass (roadmap item 2).
  */
 export const inputClass =
-  'w-full min-h-11 px-3 py-2 border border-line rounded-lg text-base ' +
+  'w-full min-h-11 px-3 py-2 border border-line rounded-lg bg-surface-sunken text-ink text-base ' +
   'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent ' +
   'disabled:bg-surface-sunken disabled:cursor-not-allowed';
 
 export const inputErrorClass =
-  'border-red-400 focus:ring-red-500';
+  'border-danger focus:ring-danger';
 
 export const labelClass = 'block text-sm font-medium text-ink mb-1';
 
 export const submitClass =
   'w-full min-h-11 py-2.5 px-4 rounded-lg text-white font-medium bg-brand-600 ' +
-  'hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 ' +
-  'focus:ring-offset-2 transition-colors disabled:bg-gray-400 ' +
+  'hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-brand-500 ' +
+  'focus:ring-offset-2 transition-colors disabled:opacity-50 ' +
   'disabled:cursor-not-allowed';
 
 export const fieldErrorClass = 'mt-1 text-sm text-danger';

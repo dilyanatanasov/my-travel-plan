@@ -245,7 +245,7 @@ function AirportMarkers({
               cy={y}
               r={radius}
               fill={isHighlighted ? colors.selected : colors.airportFill}
-              stroke={isHighlighted ? colors.selected : colors.airportRing}
+              stroke={isHighlighted ? colors.airportFill : colors.airportRing}
               strokeWidth={strokeWidth * 1.5}
               pointerEvents="none"
               style={{

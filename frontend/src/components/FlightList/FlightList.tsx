@@ -161,24 +161,13 @@ function FlightList() {
 
   if (journeys.length === 0) {
     return (
-      <div className="text-center py-12 bg-surface-sunken rounded-xl border border-dashed border-line">
-        <svg
-          className="w-12 h-12 mx-auto text-ink-subtle mb-3"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.5}
-            d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-          />
-        </svg>
-        <h3 className="text-ink font-medium mb-1">No flights yet</h3>
-        <p className="text-ink-muted text-sm">
-          Add your first flight to start tracking your journey!
+      <div className="rounded-2xl bg-globe-sky px-6 py-10 text-[#cfe0d9]">
+        <h3 className="font-display text-3xl leading-tight text-[#fdf3e3]">
+          No journeys yet
+        </h3>
+        <p className="mt-2">
+          Add your first flight, train, drive or ferry above and it shows up
+          here and on the map.
         </p>
       </div>
     );
@@ -187,9 +176,9 @@ function FlightList() {
   return (
     <div className="space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <h2 className="text-lg font-semibold text-ink">
-          Your Journeys
-          <span className="ml-2 text-sm font-normal text-ink-muted">
+        <h2 className="font-display text-xl text-ink">
+          Your journeys
+          <span className="ml-2 font-sans text-sm text-ink-muted">
             ({journeys.length} {journeys.length === 1 ? 'journey' : 'journeys'})
           </span>
         </h2>

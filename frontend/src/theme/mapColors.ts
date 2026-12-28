@@ -1,25 +1,17 @@
-import { createContext, useContext } from 'react';
 import { VISIT_TYPE_LABELS } from '../features/visits/visitTypes';
 import type { VisitType } from '../types';
-import { useTheme, type ResolvedTheme } from '../features/theme/ThemeContext';
 
 /**
- * Colours for things drawn *on the map canvas*, per theme.
+ * Colours for things drawn *on the map canvas*, the same in both themes.
  *
  * react-simple-maps takes fills and strokes as JS strings rather than classes,
- * so these cannot live in Tailwind alone. Consume them with `useMapColors()`,
- * which subscribes to the theme — a static import would freeze the map on
- * whichever palette was current at module load.
+ * so these cannot live in Tailwind alone. They are separate from the
+ * `--color-map-*` CSS variables: those are the same states tuned for *panel*
+ * surfaces (a stat tile, a country badge), which do follow the theme.
  *
- * These are separate from the `--color-map-*` CSS variables. Those are the
- * same semantics tuned for *panel* surfaces (a stat tile, a country badge);
- * these are tuned for the map canvas, which is a different background in both
- * themes.
- *
- * In both palettes lightness moves monotonically from the background through
- * the categories — climbing on dark, descending on light. That ordering is
- * what keeps the map readable in greyscale and under red-green colour vision
- * deficiency, and it is the property to preserve if these are ever retuned.
+ * Lightness falls from land through visited to home, which keeps the map
+ * readable in greyscale and under red-green colour vision deficiency. Keep
+ * that order if these are ever retuned.
  */
 export interface MapPalette {
   ocean: string;
@@ -83,125 +75,51 @@ export interface MapStatePalette {
   land: string;
 }
 
-const DARK: MapPalette = {
-  ocean: '#1a1817',
-  land: '#3a352d',
-  // Clearly lighter than land: the first value (#4a443a) was one shade off
-  // and adjacent countries merged into a single landmass at a glance.
-  countryBorder: '#6e6656',
-  visitedBorder: '#1f1b18',
-  home: '#ffe1d0',
-  visited: '#b2622d',
-  transit: '#aebf92',
-  wishlist: '#5a7ba6',
-  lived: '#a05a7c',
-  route: '#f6a06b',
-  // Teal, not gold (owner report, 2026-08-18): gold sank into the
-  // orange visited fills. Teal is the palette's one cool working hue -
-  // complementary to terracotta, so it stands on visited countries.
-  routeLand: '#7fb5b0',
-  routeSea: '#7fa8d4',
-  routeHighlight: '#ffe1d0',
-  planeOutline: '#1a1817',
-  selected: '#e8836a',
-  selectedGlow: '#c8543a',
-  airportFill: '#f9f4ed',
-  airportRing: '#201e1d',
-  label: '#eee7db',
-};
-
-const DARK_HOVER: MapStatePalette = {
-  home: '#fff2eb',
-  visited: '#d67f48',
-  transit: '#ccdbb2',
-  wishlist: '#6f90bd',
-  lived: '#b77192',
-  land: '#474238',
-};
-
-const DARK_PRESSED: MapStatePalette = {
-  home: '#ffffff',
-  visited: '#f6a06b',
-  transit: '#e1eecc',
-  wishlist: '#87a8d4',
-  lived: '#d18cb0',
-  land: '#544d42',
-};
-
-const LIGHT: MapPalette = {
-  ocean: '#f5ead8',
-  land: '#e3d5bd',
-  // A mid-tone line, not the ocean cream: cream-on-land read as a gap
-  // between countries rather than a border, and disappeared entirely
-  // between visited neighbours.
-  countryBorder: '#b8a88c',
+/**
+ * One picture in both themes, on the flat map and the globe alike: a teal
+ * planet with pale land, the same one the share posters draw.
+ */
+const PLANET: MapPalette = {
+  ocean: '#17595a',
+  land: '#f2e2c6',
+  // A mid-tone line: paler, it read as a gap between countries.
+  countryBorder: '#cdb893',
   visitedBorder: '#8c491a',
-  // Darker than the dark theme's equivalents: these sit on pale land, so they
-  // must descend in lightness rather than climb.
   home: '#402310',
-  visited: '#f6a06b',
+  visited: '#ee8048',
   transit: '#8fa073',
   wishlist: '#7d9bc4',
   lived: '#96536f',
-  route: '#8c491a',
-  routeLand: '#1f6f6b',
-  routeSea: '#3e6f9e',
-  routeHighlight: '#402310',
-  planeOutline: '#f6a06b',
-  selected: '#a82d26',
-  selectedGlow: '#d67f48',
-  // Inverted from dark: a dark dot with a white ring reads on pale land the
-  // way a white dot with a dark ring reads on a dark ocean.
-  airportFill: '#8c491a',
-  airportRing: '#f9f4ed',
-  label: '#201e1d',
+  route: '#fff6e6',
+  routeCasing: '#1d3b3a',
+  routeLand: '#2a7a75',
+  routeSea: '#bfe3f2',
+  // Yellow for the part already travelled: it reads on sea, land and orange.
+  routeHighlight: '#ffd23f',
+  planeOutline: '#0f3d3e',
+  selected: '#fff6e6',
+  selectedGlow: '#0f3d3e',
+  airportFill: '#0f3d3e',
+  airportRing: '#fff6e6',
+  label: '#fffaf0',
 };
 
-const LIGHT_HOVER: MapStatePalette = {
+const PLANET_HOVER: MapStatePalette = {
   home: '#643312',
-  visited: '#d67f48',
+  visited: '#d9682f',
   transit: '#728157',
   wishlist: '#5f7da8',
   lived: '#7d4159',
-  land: '#dcd3c4',
+  land: '#e4d0ab',
 };
 
-const LIGHT_PRESSED: MapStatePalette = {
+const PLANET_PRESSED: MapStatePalette = {
   home: '#2a1508',
   visited: '#b2622d',
   transit: '#56633f',
   wishlist: '#46618c',
   lived: '#5e2f43',
   land: '#c0b6a5',
-};
-
-/**
- * The globe is one picture in both themes: a teal planet with pale land, the
- * same one the share posters draw. Status hues match the flat light map.
- */
-const GLOBE: MapPalette = {
-  ...LIGHT,
-  ocean: '#17595a',
-  land: '#f2e2c6',
-  countryBorder: '#cdb893',
-  visited: '#ee8048',
-  route: '#fff6e6',
-  routeCasing: '#1d3b3a',
-  routeLand: '#2a7a75',
-  routeSea: '#bfe3f2',
-  routeHighlight: '#fff6e6',
-  planeOutline: '#0f3d3e',
-  selected: '#e8552d',
-  selectedGlow: '#fff6e6',
-  airportFill: '#0f3d3e',
-  airportRing: '#fff6e6',
-  label: '#fffaf0',
-};
-
-const GLOBE_HOVER: MapStatePalette = {
-  ...LIGHT_HOVER,
-  visited: '#d9682f',
-  land: '#e4d0ab',
 };
 
 export interface MapColors {
@@ -233,23 +151,9 @@ function toMapColors(
   };
 }
 
-const BY_THEME: Record<ResolvedTheme, MapColors> = {
-  light: toMapColors(LIGHT, LIGHT_HOVER, LIGHT_PRESSED),
-  dark: toMapColors(DARK, DARK_HOVER, DARK_PRESSED),
-};
+const MAP_COLORS: MapColors = toMapColors(PLANET, PLANET_HOVER, PLANET_PRESSED);
 
-export function getMapColors(theme: ResolvedTheme): MapColors {
-  return BY_THEME[theme];
-}
-
-export const GLOBE_COLORS: MapColors = toMapColors(GLOBE, GLOBE_HOVER, LIGHT_PRESSED);
-
-/** Set around the globe, so every layer drawn on it takes the globe's colours. */
-export const MapColorsOverride = createContext<MapColors | null>(null);
-
-/** Map colours for the active theme. Re-renders consumers when it changes. */
+/** The colours everything on a map is drawn with. */
 export function useMapColors(): MapColors {
-  const { resolved } = useTheme();
-  const override = useContext(MapColorsOverride);
-  return override ?? getMapColors(resolved);
+  return MAP_COLORS;
 }

@@ -33,10 +33,10 @@ import type { Alpha2, Alpha3 } from '../types';
 function ScoreTile({ value, label }: { value: string; label: string }) {
   return (
     <div className="bg-surface rounded-lg px-4 py-3 border border-line text-center">
-      <div className="text-xl sm:text-2xl font-bold text-ink tabular-nums">
+      <div className="font-display text-2xl text-ink tabular-nums">
         {value}
       </div>
-      <div className="text-xs sm:text-sm text-ink-muted">{label}</div>
+      <div className="text-xs sm:text-sm">{label}</div>
     </div>
   );
 }
@@ -72,21 +72,32 @@ function ChallengeLanding({ token }: { token: string }) {
 
   if (isLoading) return <PageShell>Loading the challenge…</PageShell>;
   if (isError || !map)
-    return <PageShell>This challenge link is no longer available.</PageShell>;
+    return (
+      <PageShell>
+        <div className="max-w-sm mx-auto text-center py-16">
+          <h1 className="font-display text-2xl text-ink mb-2">
+            This challenge is over
+          </h1>
+          <p className="text-ink-muted">
+            The link may have been turned off, or it was never valid.
+          </p>
+        </div>
+      </PageShell>
+    );
 
   const name = map.displayName;
 
   return (
     <PageShell>
-      <div className="max-w-xl mx-auto text-center space-y-4">
-        <h1 className="font-display text-3xl text-ink">
+      <div className="max-w-xl mx-auto text-center space-y-4 rounded-2xl bg-[#5a1c38] text-[#fbdcc9] px-5 py-10">
+        <h1 className="font-display text-4xl leading-tight text-white">
           {name} challenges you to a map duel
         </h1>
-        <p className="text-5xl font-bold text-ink tabular-nums">
-          {map.stats.countriesVisited} <span className="text-ink-subtle">–</span>{' '}
-          <span className="text-ink-subtle">?</span>
+        <p className="font-display text-7xl leading-none text-white tabular-nums">
+          {map.stats.countriesVisited} <span className="text-[#e39ab5]">–</span>{' '}
+          <span className="text-[#e39ab5]">?</span>
         </p>
-        <p className="text-sm text-ink-muted">
+        <p className="text-sm">
           {map.stats.countriesVisited} countries ·{' '}
           {Math.round(map.stats.distanceKm).toLocaleString()} km flown ·{' '}
           {map.stats.worldPercent}% of the world
@@ -95,19 +106,19 @@ function ChallengeLanding({ token }: { token: string }) {
           <button
             type="button"
             onClick={() => navigate(`/duel/${token}/${myToken}`)}
-            className="inline-flex items-center justify-center min-h-11 px-6 rounded-xl bg-brand-600 text-white font-medium hover:bg-brand-700"
+            className="inline-flex items-center justify-center min-h-11 px-6 rounded-full bg-[#fffaf1] text-[#5a1c38] font-bold hover:bg-white"
           >
             Add my map - let's duel
           </button>
         ) : user && !isGuest ? (
-          <p className="text-sm text-ink-muted">
+          <p className="text-sm">
             Turn on sharing (Share panel → Public link) to join the duel with
             your own map.
           </p>
         ) : (
           <Link
             to="/register?ref=duel"
-            className="inline-flex items-center justify-center min-h-11 px-6 rounded-xl bg-brand-600 text-white font-medium hover:bg-brand-700"
+            className="inline-flex items-center justify-center min-h-11 px-6 rounded-full bg-[#fffaf1] text-[#5a1c38] font-bold hover:bg-white"
           >
             Make your map to fight back
           </Link>
@@ -115,7 +126,7 @@ function ChallengeLanding({ token }: { token: string }) {
         <p>
           <Link
             to={`/s/${token}`}
-            className="text-sm text-brand-text hover:text-brand-700 font-medium"
+            className="text-sm text-white underline font-medium"
           >
             Just look at {name}'s map instead
           </Link>
@@ -135,7 +146,7 @@ function PageShell({ children }: { children: React.ReactNode }) {
       anonymousAction={
         <Link
           to="/register?ref=duel"
-          className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+          className="inline-flex items-center min-h-11 px-3 sm:px-4 rounded-lg bg-[#f6a06b] text-[#2a1405] text-sm font-bold hover:brightness-105"
         >
           Make your own map
         </Link>
@@ -259,15 +270,15 @@ function DuelPage() {
     <PageShell>
       <div className="max-w-4xl mx-auto space-y-4">
         {/* The scoreline */}
-        <div className="text-center">
-          <h1 className="font-display text-2xl sm:text-3xl text-ink">
+        <div className="text-center rounded-2xl bg-[#5a1c38] text-[#fbdcc9] px-5 py-7">
+          <h1 className="font-display text-3xl sm:text-5xl leading-tight text-white">
             {a.displayName}{' '}
-            <span className="tabular-nums font-bold">
+            <span className="tabular-nums whitespace-nowrap">
               {countScore(a)} – {countScore(b)}
             </span>{' '}
             {b.displayName}
           </h1>
-          <p className="text-xs text-ink-muted mt-1">
+          <p className="text-sm mt-2">
             countries visited · myContrail duel
           </p>
         </div>
@@ -303,7 +314,7 @@ function DuelPage() {
           ].map(({ label, color }) => (
             <span key={label} className="flex items-center gap-1.5">
               <span
-                className="w-3 h-3 rounded-sm inline-block"
+                className="w-3 h-3 rounded-sm inline-block ring-1 ring-ink/25"
                 style={{ background: color }}
               />
               {label}
@@ -349,10 +360,10 @@ function DuelPage() {
                 key={name}
                 className="bg-surface rounded-xl border border-line p-4"
               >
-                <p className="text-sm font-semibold text-ink mb-2">
+                <p className="font-display text-lg text-ink mb-2">
                   {name}'s {list.length}{' '}
                   {list.length === 1 ? 'country' : 'countries'}
-                  <span className="text-ink-subtle font-normal">
+                  <span className="font-sans text-sm text-ink-muted">
                     {' '}
                     · {only} exclusive
                   </span>
@@ -368,7 +379,7 @@ function DuelPage() {
                       }
                     >
                       <span
-                        className="inline-block w-2 h-2 rounded-sm mr-1.5 align-baseline"
+                        className="inline-block w-2 h-2 rounded-sm mr-1.5 align-baseline ring-1 ring-ink/25"
                         style={{
                           background: country.shared ? colors.home : color,
                         }}
@@ -377,14 +388,14 @@ function DuelPage() {
                       {country.name}
                     </li>
                   ))}
-                  {list.length === 0 && <li className="text-ink-subtle">—</li>}
+                  {list.length === 0 && <li className="text-ink-subtle">None yet</li>}
                 </ul>
               </div>
             ))}
           </div>
         ) : (
           <div className="bg-surface rounded-xl border border-line p-5 text-center space-y-2">
-            <p className="text-sm font-semibold text-ink">
+            <p className="font-display text-lg text-ink">
               Who has what the other doesn't?
             </p>
             <p className="text-xs text-ink-muted">
@@ -393,7 +404,7 @@ function DuelPage() {
             </p>
             <Link
               to="/register?ref=duel"
-              className="inline-flex items-center justify-center min-h-10 px-5 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+              className="inline-flex items-center justify-center min-h-10 px-5 rounded-xl bg-brand-600 text-white text-sm font-medium hover:brightness-110"
             >
               Make your own map
             </Link>

@@ -17,7 +17,7 @@ function FlightForm() {
       // showing two journeys for one submission looks like a bug.
       if (journey.splitInto && journey.splitInto > 1) {
         showToast(
-          `Saved as ${journey.splitInto} journeys — nearby airports mean a ground transfer, not a flight`,
+          `Saved as ${journey.splitInto} journeys - nearby airports mean a ground transfer, not a flight`,
           { durationMs: 6000 },
         );
       }

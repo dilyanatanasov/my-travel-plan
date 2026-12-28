@@ -35,7 +35,7 @@ function SectionPanel({ title, isOpen, onClose, children, flush = false }: Secti
       className="flex flex-col w-[26rem] xl:w-[30rem] flex-shrink-0 border-l border-line bg-surface"
     >
       <header className="flex-shrink-0 flex items-center justify-between px-5 h-14 border-b border-line">
-        <h2 className="text-base font-semibold text-ink">{title}</h2>
+        <h2 className="font-display text-xl text-ink">{title}</h2>
         <button
           type="button"
           onClick={onClose}

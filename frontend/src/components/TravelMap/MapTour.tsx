@@ -94,7 +94,7 @@ function MapTour() {
         <button
           type="button"
           onClick={() => (isLast ? finish() : setStepIndex(stepIndex + 1))}
-          className="min-h-9 px-3 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="min-h-9 px-3 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           {isLast ? 'Got it' : 'Next'}
         </button>

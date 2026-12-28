@@ -43,7 +43,7 @@ const buttonClass =
   // 60%, not 35: at 35 the glass button vanished entirely and the control
   // looked broken. The button stays visibly present; the dimming plus the
   // cursor say "exists, just not right now".
-  'disabled:opacity-60 disabled:cursor-not-allowed';
+  'disabled:text-ink/30 disabled:cursor-not-allowed';
 
 /**
  * Explicit zoom controls.

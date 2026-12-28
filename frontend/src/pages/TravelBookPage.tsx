@@ -113,7 +113,7 @@ function GuestTeaser() {
         <div className="mt-5 flex items-center justify-center gap-2">
           <Link
             to="/register"
-            className="inline-flex items-center min-h-11 px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+            className="inline-flex items-center min-h-11 px-4 rounded-lg bg-brand-600 text-white text-sm font-medium hover:brightness-110"
           >
             Create an account
           </Link>

@@ -1,3 +1,4 @@
+import { journeyTitle } from '../poster/tripWords';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { FlightJourney } from '../../types';
@@ -138,7 +139,7 @@ function TripShareDialog({
           onClick={(event) => event.stopPropagation()}
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-ink truncate">{routeName}</p>
+            <p className="font-display text-xl leading-tight text-ink line-clamp-2">{journeyTitle(journey) || routeName}</p>
             <button
               type="button"
               onClick={onClose}

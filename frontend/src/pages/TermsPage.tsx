@@ -6,10 +6,10 @@ function TermsPage() {
     <div className="scroll-page bg-canvas">
       <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12">
         <div className="flex items-center justify-between gap-3 mb-6">
-          <h1 className="text-2xl font-bold text-ink">Terms of service</h1>
+          <h1 className="font-display text-2xl text-ink">Terms of service</h1>
           <Link
             to="/"
-            className="inline-flex items-center min-h-11 px-3 rounded-lg text-sm font-medium text-brand-700 hover:bg-brand-50"
+            className="flex-shrink-0 inline-flex items-center min-h-11 px-4 rounded-full border border-line-strong text-sm font-semibold text-ink whitespace-nowrap hover:bg-surface-sunken"
           >
             Back to myContrail
           </Link>
@@ -27,7 +27,7 @@ function TermsPage() {
             <p>
               myContrail lets you record and visualise your travels and,
               optionally, share your map. It is provided free of charge and
-              may change, gain or lose features, or — worst case — shut down.
+              may change, gain or lose features, or - worst case - shut down.
               If it ever does, you can always take your data with you
               (Settings → Your data).
             </p>
@@ -67,7 +67,7 @@ function TermsPage() {
               The service is provided &ldquo;as is&rdquo;, without warranties
               of any kind. To the extent the law allows, the operator is not
               liable for losses arising from use of the service, including
-              data loss — export your data if it matters to you.
+              data loss - export your data if it matters to you.
             </p>
           </section>
 

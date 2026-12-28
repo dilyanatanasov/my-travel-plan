@@ -169,7 +169,7 @@ function SharePanel() {
   if (!hasSomethingToShow) {
     return (
       <div className="max-w-md mx-auto bg-surface border border-line rounded-2xl px-6 py-12 text-center shadow-sm">
-        <h3 className="text-base font-semibold text-ink">Nothing to share yet</h3>
+        <h3 className="font-display text-xl text-ink">Nothing to share yet</h3>
         <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">
           Mark a country on the map or log a flight, and your poster appears
           here ready to post.
@@ -256,7 +256,7 @@ function SharePanel() {
             </p>
             <Link
               to="/register"
-              className="mt-3 flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700"
+              className="mt-3 flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:brightness-110"
             >
               Create free account
             </Link>
@@ -273,7 +273,7 @@ function SharePanel() {
               type="button"
               onClick={handleResendVerification}
               disabled={isResending || resendDone}
-              className="mt-3 flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50"
+              className="mt-3 flex items-center justify-center w-full min-h-11 rounded-xl bg-brand-600 text-white text-sm font-medium hover:brightness-110 disabled:opacity-50"
             >
               {resendDone
                 ? 'Sent - check your inbox'
@@ -355,7 +355,7 @@ function SharePanel() {
               className={`mt-3 w-full min-h-11 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 ${
                 token
                   ? 'text-danger hover:bg-danger-soft'
-                  : 'bg-brand-600 text-white hover:bg-brand-700'
+                  : 'bg-brand-600 text-white hover:brightness-110'
               }`}
             >
               {isEnabling || isDisabling

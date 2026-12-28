@@ -34,8 +34,7 @@ export function MapLegendList({ showFlights }: { showFlights: boolean }) {
 
       {showFlights && (
         <>
-          {/* Three trail kinds since the ferry docked (2026-08-18):
-              terracotta air, gold dotted ground, blue wavy sea. */}
+          {/* Pale air and sea with a dark edge, dotted teal ground. */}
           <li className="flex items-center gap-1.5">
             <span
               className="w-5 h-0.5 rounded flex-shrink-0"
@@ -64,13 +63,19 @@ export function MapLegendList({ showFlights }: { showFlights: boolean }) {
               viewBox="0 0 20 8"
               aria-hidden="true"
             >
-              <path
-                d="M1 4 Q3.5 1 6 4 Q8.5 7 11 4 Q13.5 1 16 4 Q17.5 5.8 19 4"
-                fill="none"
-                stroke={colors.routeSea}
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
+              {[
+                { stroke: colors.routeCasing, width: 4 },
+                { stroke: colors.routeSea, width: 1.8 },
+              ].map(({ stroke, width }) => (
+                <path
+                  key={width}
+                  d="M2 4 Q4 1.5 6.5 4 Q8.5 6.5 11 4 Q13.5 1.5 15.5 4 Q17 5.6 18 4"
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={width}
+                  strokeLinecap="round"
+                />
+              ))}
             </svg>
             <span className="map-glass-muted">Sea</span>
           </li>

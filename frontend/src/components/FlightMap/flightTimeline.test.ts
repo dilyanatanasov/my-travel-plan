@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildFlightTimeline, delayTrail } from './flightTimeline';
+import { buildFlightTimeline, buildWake, delayTrail } from './flightTimeline';
+import { travelEase } from './flightMotion';
 import {
   legFlightSeconds,
   STOP_PAUSE_SECONDS,
@@ -139,9 +140,9 @@ describe('buildFlightTimeline', () => {
     });
   });
 
-  describe('a flight eases, the ground does not', () => {
+  describe('a leg eases by its mode', () => {
     const legs = [
-      { screenLen: 120, groundLen: 100, distanceKm: 1000, airborne: true },
+      { screenLen: 120, groundLen: 100, distanceKm: 1000, mode: 'flight' as const },
       { screenLen: 50, distanceKm: 400 },
     ];
     const timeline = buildFlightTimeline(legs, { legDurationSeconds: 1 });
@@ -171,6 +172,24 @@ describe('buildFlightTimeline', () => {
       expectMonotonic(times);
       expect(shadow[12]).toBeCloseTo(100 / 150, 3);
       expect(last(timeline.shadowKeyPoints)).toBe('1');
+    });
+
+    it('sets off slower by train and ferry than by car, and all arrive', () => {
+      for (const mode of ['train', 'bus', 'car', 'ferry'] as const) {
+        expect(travelEase(mode, 0)).toBe(0);
+        expect(travelEase(mode, 0.5)).toBeCloseTo(0.5, 10);
+        expect(travelEase(mode, 1)).toBe(1);
+      }
+      expect(travelEase('train', 0.1)).toBeLessThan(travelEase('car', 0.1));
+      expect(travelEase('ferry', 0.1)).toBeLessThan(travelEase('train', 0.1));
+    });
+
+    it('keeps the wake lists the same length and in order', () => {
+      const wake = buildWake({ start: 0, end: 0.6 }, 0.1);
+      expect(split(wake.dashOffsets)).toHaveLength(split(wake.keyTimes).length);
+      expectMonotonic(nums(wake.keyTimes));
+      expectMonotonic(nums(wake.fadeTimes));
+      expect(Number(last(wake.keyTimes))).toBe(1);
     });
   });
 
