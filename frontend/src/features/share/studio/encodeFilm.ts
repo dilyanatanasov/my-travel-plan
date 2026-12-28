@@ -1,8 +1,11 @@
 import { ShareStudioError, type Film } from './types';
 
 export const FILM_FPS = 30;
-/** 16 s comes to about 10 MB, which chat apps still accept. */
-const BITRATE = 5_000_000;
+const MAX_BITRATE = 5_000_000;
+/** Chat apps still accept this much, so a longer film gets fewer bits a second. */
+const MAX_FILE_BITS = 16_000_000 * 8;
+const bitrateOf = (film: Film) =>
+  Math.round(Math.min(MAX_BITRATE, MAX_FILE_BITS / film.duration));
 
 /**
  * How this browser can make a film file.
@@ -42,7 +45,7 @@ export async function pickFilmMaker(film: Film): Promise<FilmMaker> {
         width: film.width,
         height: film.height,
         frameRate: FILM_FPS,
-        quality: new Quality({ bitrate: BITRATE }),
+        quality: new Quality({ bitrate: bitrateOf(film) }),
       });
       if (works) return 'fast';
     } catch {
@@ -80,7 +83,7 @@ async function buildFilm(film: Film, { onProgress, signal }: EncodeOptions): Pro
   });
   const source = new CanvasSource(canvas, {
     codec: 'avc',
-    quality: new Quality({ bitrate: BITRATE }),
+    quality: new Quality({ bitrate: bitrateOf(film) }),
   });
   output.addVideoTrack(source, { frameRate: FILM_FPS });
 
@@ -142,7 +145,7 @@ async function recordFilm(film: Film, { onProgress, signal }: EncodeOptions): Pr
   const { canvas, ctx } = filmCanvas(film);
   film.draw(ctx, 0);
   const stream = canvas.captureStream(FILM_FPS);
-  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: BITRATE });
+  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bitrateOf(film) });
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (event) => {
     if (event.data.size > 0) chunks.push(event.data);

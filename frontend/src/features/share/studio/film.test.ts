@@ -25,20 +25,43 @@ const story = (legs: StoryLeg[]): ShareStory => ({
 const many = Array.from({ length: 140 }, (_, i) => leg(i + 1, i + 1));
 
 describe('featuredLegs', () => {
-  it('keeps the first landing in every country, in the order they happened', () => {
-    const kept = featuredLegs(story(many)).map((l) => l.id);
-    expect(kept).toHaveLength(MAX_FILM_LEGS);
-    expect(kept.slice(0, 4)).toEqual([1, 2, 3, 4]);
-    expect(kept).toEqual([...kept].sort((a, b) => a - b));
+  const inTrips = (size: number, count: number): ShareStory => ({
+    ...story([]),
+    trips: Array.from({ length: count }, (_, t) => ({
+      dateLabel: null,
+      legs: Array.from({ length: size }, (_, i) => leg(t * size + i + 1, 100 + t)),
+    })),
+  });
+
+  it('tells an ordinary year in full, short hops home included', () => {
+    const year = inTrips(6, 5);
+    expect(featuredLegs(year)).toEqual(year.trips.flatMap((t) => t.legs));
+  });
+
+  it.each(['year', 'all'] as const)('never cuts a trip short (%s)', (kind) => {
+    const long = { ...inTrips(6, 20), kind };
+    const kept = featuredLegs(long);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThanOrEqual(MAX_FILM_LEGS[kind]);
+    for (const { legs } of long.trips) {
+      expect([0, legs.length]).toContain(legs.filter((l) => kept.includes(l)).length);
+    }
+    expect(kept.map((l) => l.id)).toEqual(kept.map((l) => l.id).sort((a, b) => a - b));
   });
 });
 
 describe('planFilm', () => {
-  it('stays within the time limit, photos included', () => {
-    const plan = planFilm(story(many), new Set(many.map((l) => l.id)));
+  it.each(['year', 'all'] as const)('stays within the time limit, photos included (%s)', (kind) => {
+    const plan = planFilm({ ...story(many), kind }, new Set(many.map((l) => l.id)));
     expect(plan.duration).toBeLessThanOrEqual(MAX_FILM_SECONDS + 0.001);
-    expect(plan.legs.some((l) => l.hasPhoto)).toBe(true);
     expect(plan.legs.every((l) => l.land - l.start > 0.5)).toBe(true);
+  });
+
+  it('finds time for photos in a busy year of ordinary flights', () => {
+    const near = many.slice(0, 26).map((l) => ({ ...l, to: { ...l.to, lon: 15 } }));
+    const plan = planFilm(story(near), new Set(near.map((l) => l.id)));
+    expect(plan.legs.filter((l) => l.hasPhoto).length).toBeGreaterThan(5);
+    expect(plan.duration).toBeLessThanOrEqual(MAX_FILM_SECONDS + 0.001);
   });
 
   it('counts every flight, shown or not, and only ever counts up', () => {
@@ -54,5 +77,12 @@ describe('planFilm', () => {
 
   it('never adds a train to the kilometres flown', () => {
     expect(planFilm(story([leg(1, 500), leg(2, 300, 'train')])).totalKm).toBe(500);
+  });
+
+  it('names the place visited when only the way home was logged', () => {
+    const back = { ...leg(1, 900), from: leg(1, 0).to, to: leg(1, 0).from };
+    expect(planFilm(story([back])).legs[0].caption).toEqual({ title: 'Stop 1', detail: 'back to Home' });
+    const both = planFilm(story([leg(1, 900), { ...back, id: 2 }]));
+    expect(both.legs[1].caption).toEqual({ title: 'Home', detail: 'from Stop 1' });
   });
 });

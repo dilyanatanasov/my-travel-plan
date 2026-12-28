@@ -31,7 +31,7 @@ import {
   type Camera,
   type Route,
 } from './painter';
-import { ShareStudioError, type Film, type ShareStory, type StoryLeg } from './types';
+import { ShareStudioError, type Film, type ShareStory, type StoryLeg, type StoryTrip } from './types';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -41,8 +41,9 @@ const PULL_BACK = 1.8;
 const ENDING = 2.2;
 const PHOTO_HOLD = 1.4;
 /** Long enough to tell a year, short enough to be watched to the end. */
-export const MAX_FILM_SECONDS = 24;
-export const MAX_FILM_LEGS = 12;
+export const MAX_FILM_SECONDS = 45;
+/** A year or a trip is told in full; a lifetime is a selection of trips. */
+export const MAX_FILM_LEGS: Record<ShareStory['kind'], number> = { year: 40, trip: 40, all: 20 };
 
 export interface FilmLeg {
   leg: StoryLeg;
@@ -55,6 +56,7 @@ export interface FilmLeg {
   kmBefore: number;
   kmAfter: number;
   hasPhoto: boolean;
+  caption: { title: string; detail: string };
 }
 
 export interface FilmPlan {
@@ -69,25 +71,48 @@ export interface FilmPlan {
 const paced = (mode: StoryLeg['mode'], t: number) =>
   mode === 'flight' ? ease(t) : travelEase(mode, t);
 
-/** Countries nobody had seen yet come first, then the longest; kept in order. */
-export function featuredLegs(story: ShareStory, max = MAX_FILM_LEGS): StoryLeg[] {
-  const legs = story.trips.flatMap((trip) => trip.legs);
-  if (legs.length <= max) return legs;
-  const counted = new Set<string>(story.countries.map((c) => c.iso3));
-  const seen = new Set<string>();
-  const firsts = new Set<StoryLeg>();
-  for (const leg of legs) {
-    const iso = leg.to.iso3;
-    if (iso && counted.has(iso) && !seen.has(iso)) {
-      seen.add(iso);
-      firsts.add(leg);
-    }
+/**
+ * Trips are kept or left out whole, so nobody is left stranded halfway home.
+ * Those with the most countries not seen before come first, then the longest;
+ * the ones kept stay in order.
+ */
+export function featuredLegs(story: ShareStory, max = MAX_FILM_LEGS[story.kind]): StoryLeg[] {
+  const everything = story.trips.flatMap((trip) => trip.legs);
+  if (everything.length <= max) return everything;
+  const unseen = new Set<string>(story.countries.map((c) => c.iso3));
+  const ranked = story.trips
+    .map((trip) => {
+      const fresh = new Set(
+        trip.legs.flatMap((l) => [l.from.iso3, l.to.iso3]).filter((iso) => iso && unseen.has(iso)),
+      );
+      fresh.forEach((iso) => iso && unseen.delete(iso));
+      return { trip, fresh: fresh.size, km: trip.legs.reduce((sum, l) => sum + l.km, 0) };
+    })
+    .sort((a, b) => b.fresh - a.fresh || b.km - a.km);
+  const kept = new Set<StoryTrip>();
+  let room = max;
+  for (const { trip } of ranked) {
+    if (trip.legs.length > room) continue;
+    kept.add(trip);
+    room -= trip.legs.length;
   }
-  const ranked = [...legs].sort(
-    (a, b) => Number(firsts.has(b)) - Number(firsts.has(a)) || b.km - a.km,
-  );
-  const kept = new Set(ranked.slice(0, max));
-  return legs.filter((leg) => kept.has(leg));
+  // Only when every single trip is longer than a film can be.
+  if (kept.size === 0) return ranked[0].trip.legs.slice(0, max);
+  return story.trips.filter((trip) => kept.has(trip)).flatMap((trip) => trip.legs);
+}
+
+/**
+ * A leg is about where it lands, unless only the way home was logged: then
+ * the place it leaves is the one that was visited.
+ */
+function captionOf(leg: StoryLeg, story: ShareStory, landedBefore: boolean): FilmLeg['caption'] {
+  const counted = (iso: string | null) => story.countries.some((c) => c.iso3 === iso);
+  const goesHome =
+    leg.to.iso3 !== null && story.lit.includes(leg.to.iso3) && !counted(leg.to.iso3);
+  if (goesHome && counted(leg.from.iso3) && !landedBefore) {
+    return { title: leg.from.name, detail: `back to ${leg.to.name}` };
+  }
+  return { title: leg.to.name, detail: `from ${leg.from.name}` };
 }
 
 /** Pure timing, so the length and the counter can be checked without a canvas. */
@@ -136,6 +161,11 @@ export function planFilm(story: ShareStory, photoLegIds: ReadonlySet<number> = n
       kmBefore,
       kmAfter: i === featured.length - 1 ? totalKm : km,
       hasPhoto,
+      caption: captionOf(
+        leg,
+        story,
+        featured.slice(0, i).some((earlier) => earlier.to.name === leg.from.name),
+      ),
     };
   });
   return { legs, back: clock, duration: clock + PULL_BACK + ENDING, totalKm };
@@ -311,7 +341,10 @@ export async function createFilm(
       });
     });
     const reached = new Set(
-      plan.legs.filter(({ land }) => s >= land).map(({ leg }) => `${leg.to.lon},${leg.to.lat}`),
+      plan.legs.flatMap(({ leg, start: from, land }) => [
+        ...(s >= from ? [`${leg.from.lon},${leg.from.lat}`] : []),
+        ...(s >= land ? [`${leg.to.lon},${leg.to.lat}`] : []),
+      ]),
     );
     for (const place of everyPlace) {
       const alpha = reached.has(`${place.lon},${place.lat}`) ? 1 : finale;
@@ -367,8 +400,8 @@ export async function createFilm(
       const caption = [...plan.legs].reverse().find(({ start: from }) => s >= from - 0.1) ?? plan.legs[0];
       const shown = Math.min(clamp((s - caption.start + 0.1) / 0.25), 1 - clamp((s - plan.back) / 0.35));
       g.globalAlpha = shown;
-      drawText(g, caption.leg.to.name, WIDTH / 2, 256 + 24 * (1 - shown), 132, CREAM, big);
-      drawText(g, `from ${caption.leg.from.name}`, WIDTH / 2, 340, 48, MIST, centre);
+      drawText(g, caption.caption.title, WIDTH / 2, 256 + 24 * (1 - shown), 132, CREAM, big);
+      drawText(g, caption.caption.detail, WIDTH / 2, 340, 48, MIST, centre);
       if (s < plan.back) g.globalAlpha = 1;
       const flown = paced(caption.leg.mode, clamp((s - caption.start) / (caption.land - caption.start)));
       drawText(g, `${formatKm(mix(caption.kmBefore, caption.kmAfter, flown))} km`, WIDTH / 2, HEIGHT - 210, 92, CREAM, big);
