@@ -688,6 +688,206 @@ const egypt: PlaceScene = {
   },
 };
 
+const portugal: PlaceScene = {
+  sky: ['#2a8fbd', '#8fd0dc', '#fdebc0'],
+  trail: '#fff',
+  band: '#1d4e89',
+  ink: '#ffe08a',
+  paint: (g) => {
+    sun(g, '#fff4cc', 730, 380, 90);
+    // The river and the red bridge.
+    ground(g, '#7fa9a0', [[0, 600], [300, 560], [620, 600], [1000, 550]]);
+    box(g, '#3f93b5', 0, 600, 1000, 200);
+    glints(g, '#fdebc0', 730, 618, 4, 190);
+    const red = '#c8402c';
+    line(g, red, 9, [[0, 566], [1000, 566]]);
+    for (const x of [560, 860]) box(g, red, x - 8, 430, 16, 190);
+    for (const [x0, x1] of [[560, 860], [260, 560], [860, 1160]]) {
+      const cable = Array.from({ length: 21 }, (_, i): Point => {
+        const t = i / 20;
+        return [x0 + (x1 - x0) * t, 436 + 480 * t * (1 - t)];
+      });
+      line(g, red, 5, cable);
+      cable.forEach(([x, y], i) => i % 2 === 0 && line(g, red, 2, [[x, y], [x, 566]]));
+    }
+    // Pastel houses down the hill.
+    const walls = ['#fff6e6', '#f6c65b', '#f2a0a0', '#9ed0d8', '#fbe3b4', '#e98a5b'];
+    const houses: [number, number, number][] = [
+      [-20, 500, 150], [130, 550, 130], [260, 610, 130], [860, 590, 160], [740, 640, 124],
+    ];
+    houses.forEach(([x, y, w], i) => {
+      box(g, walls[i], x, y, w, 420);
+      shape(g, '#c4512d', [[x - 10, y + 2], [x + w * 0.2, y - 42], [x + w * 0.8, y - 42], [x + w + 10, y + 2]]);
+      for (let r = 0; r < 3; r++) {
+        for (const f of [0.2, 0.6]) {
+          box(g, '#fff', x + w * f - 4, y + 32 + r * 82, 34, 52);
+          box(g, '#2d5d7c', x + w * f, y + 36 + r * 82, 26, 44);
+          line(g, '#3a2a2a', 4, [[x + w * f - 8, y + 86 + r * 82], [x + w * f + 34, y + 86 + r * 82]]);
+        }
+      }
+    });
+    // Blue tiles along the wall, then the street.
+    box(g, '#fdfaf2', 0, 830, 1000, 74);
+    for (let x = 0; x < 1000; x += 74) {
+      shape(g, '#2f6fb0', [[x + 37, 834], [x + 70, 867], [x + 37, 900], [x + 4, 867]]);
+      shape(g, '#fdfaf2', [[x + 37, 850], [x + 54, 867], [x + 37, 884], [x + 20, 867]]);
+      disc(g, '#ffd23f', x + 37, 867, 7);
+    }
+    box(g, '#6f6a72', 0, 904, 1000, 100);
+    for (const y of [952, 978]) line(g, '#b9b3b8', 5, [[0, y], [1000, y]]);
+    // Tram 28.
+    line(g, '#3a2a2a', 4, [[0, 610], [1000, 610]]);
+    line(g, '#3a2a2a', 6, [[520, 690], [570, 612]]);
+    g.fillStyle = '#f7b71d';
+    g.beginPath();
+    g.roundRect(330, 706, 350, 238, 22);
+    g.fill();
+    g.fillStyle = '#fff6e6';
+    g.beginPath();
+    g.roundRect(322, 690, 366, 34, 16);
+    g.fill();
+    box(g, '#fff6e6', 330, 838, 350, 12);
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = '#33566b';
+      g.beginPath();
+      g.roundRect(352 + i * 79, 744, 64, 78, 8);
+      g.fill();
+    }
+    box(g, '#c8402c', 330, 912, 350, 14);
+    g.fillStyle = '#1f2a33';
+    g.beginPath();
+    g.roundRect(462, 696, 86, 24, 6);
+    g.fill();
+    g.fillStyle = '#ffd23f';
+    g.font = '700 21px Figtree, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('28', 505, 716);
+    g.textAlign = 'left';
+    for (const x of [410, 600]) {
+      disc(g, '#2a2226', x, 946, 24);
+      disc(g, '#8f888d', x, 946, 9);
+    }
+    disc(g, '#fff4cc', 668, 880, 11);
+  },
+};
+
+const germany: PlaceScene = {
+  sky: ['#3f6f9f', '#a9c6cf', '#f8dfae'],
+  trail: '#fff',
+  band: '#20392f',
+  ink: '#f4d28b',
+  paint: (g) => {
+    sun(g, '#fff3cc', 230, 420, 88);
+    peak(g, 130, 760, 520, 280, '#93a8b5', '#6b8494', '#fff');
+    peak(g, 900, 760, 560, 330, '#93a8b5', '#6b8494', '#fff');
+    ground(g, '#6d9a86', [[0, 740], [260, 660], [600, 730], [1000, 660]]);
+    // The crag, and the castle on it.
+    shape(g, '#7d7a72', [[300, 900], [360, 730], [430, 690], [700, 690], [760, 750], [830, 900]]);
+    shape(g, '#5f5d58', [[600, 690], [700, 690], [760, 750], [830, 900], [640, 900], [660, 780]]);
+    const wall = '#fbf4e4';
+    const shade = '#d9cdb6';
+    const roof = '#3d5570';
+    const tower = (x: number, top: number, w: number, cap: number, bottom = 710) => {
+      box(g, wall, x, top, w, bottom - top);
+      box(g, shade, x + w * 0.64, top, w * 0.36, bottom - top);
+      box(g, shade, x - 5, top, w + 10, 12);
+      shape(g, roof, [[x - 9, top + 2], [x + w / 2, top - cap], [x + w + 9, top + 2]]);
+      line(g, '#c99a3c', 4, [[x + w / 2, top - cap - 16], [x + w / 2, top - cap + 4]]);
+      box(g, '#4a4038', x + w * 0.32, top + 34, w * 0.2, 26);
+    };
+    tower(600, 340, 54, 128);
+    tower(420, 440, 42, 96);
+    box(g, wall, 446, 500, 190, 212);
+    box(g, shade, 574, 500, 62, 212);
+    shape(g, roof, [[436, 504], [476, 418], [606, 418], [646, 504]]);
+    shape(g, wall, [[486, 504], [520, 440], [554, 504]]);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) arch(g, '#4a4038', 470 + i * 34, 562 + r * 54, 15, 32);
+    box(g, wall, 640, 590, 90, 122);
+    shape(g, roof, [[632, 594], [650, 548], [720, 548], [738, 594]]);
+    tower(716, 520, 44, 92, 736);
+    tower(374, 570, 48, 84, 740);
+    // The gatehouse in brick.
+    box(g, '#b5583c', 330, 680, 72, 76);
+    shape(g, roof, [[324, 684], [366, 642], [408, 684]]);
+    arch(g, '#3a2a24', 366, 756, 28, 44);
+    for (let i = 0; i < 15; i++) pine(g, '#2e6650', 10 + i * 72, 868 + ((i * 37) % 30), 130 + ((i * 29) % 50));
+    ground(g, '#3f7a56', [[0, 880], [300, 850], [640, 900], [1000, 850]]);
+    for (let i = 0; i < 13; i++) pine(g, '#1b4436', -10 + i * 86, 965 + ((i * 41) % 30), 150 + ((i * 47) % 70));
+    ground(g, '#163529', [[0, 960], [360, 930], [700, 975], [1000, 935]]);
+  },
+};
+
+const bulgaria: PlaceScene = {
+  sky: ['#4f7fb0', '#f3b7a8', '#fde3bd'],
+  trail: '#fffaf0',
+  band: '#fdf3e3',
+  ink: '#a3264a',
+  paint: (g) => {
+    sun(g, '#fff4d2', 190, 430, 92);
+    // The Balkan range.
+    peak(g, 60, 750, 520, 260, '#8d9cbb', '#6c7da0', '#fff');
+    peak(g, 420, 750, 560, 320, '#8d9cbb', '#6c7da0', '#fff');
+    peak(g, 920, 750, 600, 290, '#8d9cbb', '#6c7da0', '#fff');
+    ground(g, '#6f9f78', [[0, 730], [280, 680], [600, 740], [1000, 680]]);
+    // A cathedral with golden domes.
+    const stone = '#fbf1de';
+    const shade = '#dccbae';
+    const gold = '#e8b02f';
+    const light = '#ffdf7a';
+    const green = '#4f9a86';
+    const cupola = (x: number, y: number, r: number, color: string, bright: string) => {
+      dome(g, color, x, y, r, 1.05);
+      g.fillStyle = bright;
+      g.beginPath();
+      g.ellipse(x - r * 0.35, y, r * 0.24, r * 0.86, 0, Math.PI, 0);
+      g.fill();
+      box(g, shade, x - r - 5, y - 3, r * 2 + 10, 10);
+      line(g, gold, 6, [[x, y - r * 1.05 - 40], [x, y - r]]);
+      line(g, gold, 5, [[x - 11, y - r * 1.05 - 27], [x + 11, y - r * 1.05 - 27]]);
+    };
+    const windows = (x: number, y: number, n: number, gap: number, w: number, h: number) => {
+      for (let i = 0; i < n; i++) arch(g, '#6a4a3c', x + i * gap, y, w, h);
+    };
+    // Bell tower on the left, the great dome behind, the nave in front.
+    box(g, stone, 590, 470, 190, 200);
+    box(g, shade, 726, 470, 54, 200);
+    windows(618, 560, 5, 34, 17, 56);
+    cupola(685, 470, 100, gold, light);
+    box(g, stone, 440, 430, 116, 400);
+    box(g, shade, 522, 430, 34, 400);
+    windows(474, 520, 2, 46, 26, 62);
+    windows(474, 640, 2, 46, 22, 48);
+    cupola(498, 430, 60, gold, light);
+    box(g, stone, 400, 640, 510, 190);
+    box(g, shade, 850, 600, 80, 230);
+    box(g, stone, 800, 600, 66, 230);
+    cupola(864, 600, 66, green, '#7cc0ab');
+    dome(g, green, 640, 644, 74, 0.9);
+    dome(g, stone, 640, 652, 56, 0.86);
+    cupola(425, 640, 34, green, '#7cc0ab');
+    for (const x of [470, 560, 640, 720, 800]) {
+      arch(g, shade, x, 830, 58, 126);
+      arch(g, '#6a4a3c', x, 830, 40, 108);
+    }
+    box(g, shade, 390, 826, 550, 14);
+    // Rows of roses in the valley.
+    ground(g, '#4f8a55', [[0, 830], [300, 800], [640, 850], [1000, 810]]);
+    const pinks = ['#e0527f', '#f28cab', '#c42c5e'];
+    for (let row = 0; row < 5; row++) {
+      const y = 856 + row * 34;
+      const r = 11 + row * 5;
+      ground(g, row % 2 ? '#3f7647' : '#356a40', [[0, y], [340, y - 10], [680, y + 8], [1000, y - 6]]);
+      for (let i = 0; i * r * 2.5 < 1040; i++) {
+        const x = i * r * 2.5 + (row % 2) * r;
+        const lift = Math.sin(i * 1.9 + row) * r * 0.3;
+        disc(g, pinks[(i + row) % 3], x, y + lift, r);
+        disc(g, '#ffd3de', x - r * 0.15, y + lift - r * 0.15, r * 0.42);
+        disc(g, pinks[(i + row + 1) % 3], x, y + lift, r * 0.2);
+      }
+    }
+  },
+};
+
 /* ---------- Regions ---------- */
 
 const europe: PlaceScene = {
@@ -994,6 +1194,9 @@ export const COUNTRY_SCENES: Readonly<Record<string, PlaceScene>> = {
   CHE: switzerland,
   NLD: netherlands,
   EGY: egypt,
+  PRT: portugal,
+  DEU: germany,
+  BGR: bulgaria,
 };
 
 export const REGION_SCENES: Readonly<Partial<Record<Continent, PlaceScene>>> = {
