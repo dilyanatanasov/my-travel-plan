@@ -60,18 +60,6 @@ body {
   }
 }
 
-@keyframes route-flow {
-  to {
-    stroke-dashoffset: -32;
-  }
-}
-
-.route-flow {
-  /* Unhurried on purpose: this is ambient, and a fast loop next to a map you
-     are reading is agitating rather than informative. */
-  animation: route-flow 3.2s linear infinite;
-}
-
 /*
   The aircraft's navigation lights (PlaneGlyph): port red and starboard
   green twinkle in antiphase - a left-right blink - and the tail strobe
@@ -289,15 +277,10 @@ body {
 
 /*
   Looping motion is a real problem for some vestibular conditions. The
-  highlight still reads without it: the solid stroke and the dashes stay, they
-  simply stop moving. The travelling dot is a SMIL <animateMotion>, which CSS
+  highlight still reads without it: the line itself stays. The travelling dot is a SMIL <animateMotion>, which CSS
   cannot switch off, so JourneyHighlight omits it in JS instead.
 */
 @media (prefers-reduced-motion: reduce) {
-  .route-flow {
-    animation: none;
-  }
-
   /* Lights hold steady instead of blinking; the strobe dims to a glint.
      The loading mark parks as the static logo. */
   .plane-light-port,

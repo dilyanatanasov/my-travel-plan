@@ -13,7 +13,7 @@ import {
   type TerrainRequest,
 } from '../../lib/terrainRoute';
 import { useTerrainRoutes } from '../../hooks/useTerrainRoutes';
-import { buildFlightTimeline, buildWake, delayTrail } from './flightTimeline';
+import { buildFlightTimeline, buildTrail, buildWake } from './flightTimeline';
 import {
   ARRIVAL_RING_RADIUS,
   ARRIVAL_RING_SECONDS,
@@ -66,10 +66,9 @@ interface JourneyHighlightProps {
  * they are drawn in `legOrder`, so an out-and-back reads as two arcs moving
  * opposite ways rather than one ambiguous line.
  *
- * The motion is a flowing dash plus a travelling dot. Both are suppressed
- * under prefers-reduced-motion (see index.css) — a looping animation is a
- * genuine problem for some vestibular conditions, and the highlight still
- * reads without it.
+ * The motion is a vehicle and the trail it leaves. Both are suppressed under
+ * prefers-reduced-motion — a looping animation is a genuine problem for some
+ * vestibular conditions, and the highlight still reads without it.
  */
 function JourneyHighlight({
   journey,
@@ -273,7 +272,6 @@ function JourneyHighlight({
     motionKeyTimes,
     altitudeValues,
     altitudeKeyTimes,
-    contrailValues,
     shadowKeyPoints,
     legWindows,
   } = buildFlightTimeline(
@@ -309,7 +307,6 @@ function JourneyHighlight({
     until: index === modes.length - 1 ? 1 : legWindows[index + 1].start,
   }));
 
-  const allAirborne = drawn.every(({ airborne }) => airborne);
   // A replayed plane parks the moment it lands; its last ring needs longer.
   const ringSeconds = loop
     ? journeyDuration
@@ -340,11 +337,7 @@ function JourneyHighlight({
       )}
       {drawn.map(({ leg, mode, pathD, chainPoints }, index) => {
         const width = getZoomAdjustedSize(2.4 * sizeScale, zoom);
-        const dash = getZoomAdjustedSize(7, zoom);
         const gap = getZoomAdjustedSize(9, zoom);
-        // The glyph is drawn in a 24-unit box, so this converts it to roughly
-        // the diameter the old marker dot had.
-        const delay = (index * legDuration) / Math.max(legs.length, 1);
         /*
           Trail signatures (owner ask, 2026-08-18): air solid, land
           dotted, water wavy. The wave lives only in the drawn trail;
@@ -389,29 +382,6 @@ function JourneyHighlight({
               }
               pointerEvents="none"
             />
-            {/* Flowing dashes: offset decreases, so they travel from the path
-                start (departure) to its end (arrival). */}
-            <path
-              className="route-flow"
-              d={trailD}
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth={width * (mode !== 'flight' && mode !== 'ferry' ? 0.8 : 0.62)}
-              strokeLinecap="round"
-              // Flow speaks the mode's language too (owner, 2026-08-19):
-              // the airline dash for flights, beads rolling down the
-              // track for ground, short chop riding the wave for sea.
-              strokeDasharray={
-                mode !== 'flight' && mode !== 'ferry'
-                  ? `0.1 ${gap * 0.55}`
-                  : mode === 'ferry'
-                    ? `${dash * 0.5} ${gap * 0.7}`
-                    : `${dash} ${gap}`
-              }
-              strokeOpacity={0.95}
-              style={{ animationDelay: `${delay}s` }}
-              pointerEvents="none"
-            />
             {/* Clicking the highlighted route clears the selection. */}
             <path
               d={pathD}
@@ -452,57 +422,49 @@ function JourneyHighlight({
         >
           {/*
             The contrail. The app is named after one; the plane finally
-            leaves one. pathLength={1} normalises the whole chain so the
-            dashoffset animation can track the plane without measuring the
-            path, and the same ease as the motion keeps the trail's tip
-            glued to the tail. It dissolves before landing — contrails do.
+            leaves one. Each leg draws its own, as on the globe, so a trip
+            that goes on by train still spreads its vapour, and the way
+            travelled stays lit until the end.
           */}
-          {CONTRAIL_LAYERS.map((layer) => {
-            // Spreading vapour is for planes; ground trails keep one line.
-            if (!allAirborne && layer.ageSeconds > 0) return null;
-            const strength = allAirborne ? layer.opacity : 0.95;
-            const drawnOn = delayTrail(
-              contrailValues,
-              motionKeyTimes,
-              layer.ageSeconds / Math.max(journeyDuration, 0.01),
-            );
-            return (
-              <path
-                key={layer.ageSeconds}
-                d={journeyPath}
-                fill="none"
-                stroke={colors.routeHighlight}
-                strokeWidth={getZoomAdjustedSize(
-                  layer.width * (allAirborne ? 1 : 1.7) * sizeScale,
-                  zoom,
-                )}
-                pathLength={1}
-                strokeDasharray="1"
-                strokeDashoffset={1}
-                opacity={strength}
-              >
-                <animate
-                  begin="indefinite"
-                  attributeName="stroke-dashoffset"
-                  values={drawnOn.values}
-                  keyTimes={drawnOn.keyTimes}
-                  calcMode="linear"
-                  dur={`${journeyDuration}s`}
-                  repeatCount={repeat}
-                  fill="freeze"
-                />
-                <animate
-                  begin="indefinite"
-                  attributeName="opacity"
-                  values={`${strength};${strength};0`}
-                  keyTimes="0;0.72;1"
-                  dur={`${journeyDuration}s`}
-                  repeatCount={repeat}
-                  fill="freeze"
-                />
-              </path>
-            );
-          })}
+          {drawn.map(({ mode, airborne, pathD }, index) =>
+            CONTRAIL_LAYERS.map((layer) => {
+              // Spreading vapour is for planes; ground trails keep one line.
+              if (!airborne && layer.ageSeconds > 0) return null;
+              const trail = buildTrail(
+                mode,
+                legWindows[index],
+                layer.ageSeconds,
+                journeyDuration,
+              );
+              return (
+                <path
+                  key={`trail-${index}-${layer.ageSeconds}`}
+                  d={pathD}
+                  fill="none"
+                  stroke={colors.routeHighlight}
+                  strokeWidth={getZoomAdjustedSize(
+                    layer.width * (airborne ? 1 : 1.7) * sizeScale,
+                    zoom,
+                  )}
+                  pathLength={1}
+                  strokeDasharray="1 2"
+                  strokeDashoffset={1}
+                  opacity={airborne ? layer.opacity : 0.95}
+                >
+                  <animate
+                    begin="indefinite"
+                    attributeName="stroke-dashoffset"
+                    values={trail.dashOffsets}
+                    keyTimes={trail.keyTimes}
+                    calcMode="linear"
+                    dur={`${journeyDuration}s`}
+                    repeatCount={repeat}
+                    fill="freeze"
+                  />
+                </path>
+              );
+            }),
+          )}
           {/* Foam behind a ferry, gone by the time it docks. */}
           {drawn.map(
             ({ mode, pathD }, index) =>

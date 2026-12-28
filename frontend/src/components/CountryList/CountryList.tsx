@@ -1,3 +1,4 @@
+import { visitDay } from '../../features/visits/visitDate';
 import type { Visit, VisitType } from '../../types';
 import {
   VISIT_TYPES,
@@ -145,9 +146,9 @@ function CountryList({
                       )}
 
                       {/* Date */}
-                      {visit.visitedAt && (
+                      {visitDay(visit) && (
                         <span className="text-xs text-ink-muted">
-                          {new Date(visit.visitedAt).toLocaleDateString(undefined, {
+                          {new Date(visitDay(visit)!).toLocaleDateString(undefined, {
                             timeZone: 'UTC',
                           })}
                         </span>

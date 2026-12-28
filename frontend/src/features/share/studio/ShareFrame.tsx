@@ -10,14 +10,23 @@ interface ShareFrameProps {
   onRetry?: () => void;
 }
 
-/** Holds the export's own shape before it is drawn, so buttons never jump. */
+/**
+ * Holds the export's own shape before it is drawn, so buttons never jump.
+ * No taller than the screen leaves room for: whoever places it says how much
+ * the rest of their screen takes in `--share-chrome`.
+ */
 function ShareFrame({ tall, children, waiting, error, onRetry }: ShareFrameProps) {
   const message = error ?? waiting;
   return (
     <div
       className={`relative w-full mx-auto rounded-2xl overflow-hidden bg-surface-sunken shadow-lg ${
-        tall ? 'aspect-[9/16] max-w-[19rem]' : 'aspect-[4/5]'
+        tall ? 'aspect-[9/16]' : 'aspect-[4/5]'
       }`}
+      style={{
+        maxWidth: `clamp(${tall ? '9rem' : '13rem'}, calc((100dvh - var(--share-chrome, 0px)) * ${
+          tall ? 0.5625 : 0.8
+        }), ${tall ? '19rem' : '100%'})`,
+      }}
     >
       {children}
       {message && (

@@ -1,3 +1,5 @@
+import ChipRow from './studio/ChipRow';
+import { placesOf } from './studio/places';
 import { journeyTitle } from '../poster/tripWords';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,6 +22,8 @@ import Segmented from './studio/Segmented';
 import { ShareStudioError } from './studio/types';
 
 type View = 'poster' | 'pass' | 'film';
+/** The poster of the route itself, next to those of the places on it. */
+const ROUTE = 'route';
 
 /** Land routes bend round coasts and mountains; wait for them, but not forever. */
 const ROUTE_WAIT_MS = 15_000;
@@ -87,11 +91,15 @@ function TripShareDialog({
     return { codes: route.map((s) => s.code), stops: route.map((s) => s.name) };
   }, [story]);
   const routeName = stops.join(' to ');
+  const places = useMemo(() => placesOf(story), [story]);
+  const [design, setDesign] = useState<string>(ROUTE);
 
   const renderPoster = useCallback(async () => {
     await plotLandRoutes(journey);
-    return renderPosterCanvas('trip', story, 'post');
-  }, [journey, story]);
+    return design === ROUTE
+      ? renderPosterCanvas('trip', story, 'post')
+      : renderPosterCanvas('places', story, 'post', design);
+  }, [journey, story, design]);
 
   const renderPass = useCallback(async () => {
     const svg = await findExportSvg(TRIP_SVG_ID);
@@ -135,7 +143,7 @@ function TripShareDialog({
         )}
 
         <div
-          className="w-full max-w-sm bg-surface rounded-2xl shadow-2xl p-4 space-y-3"
+          className="w-full max-w-sm bg-surface rounded-2xl shadow-2xl p-4 space-y-3 [--share-chrome:20.5rem]"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="flex items-center justify-between gap-2">
@@ -193,6 +201,17 @@ function TripShareDialog({
               filename={`${filename}.png`}
               shareTitle="myContrail trip"
               shareText={routeName}
+            />
+          )}
+          {isReady && view === 'poster' && places.length > 0 && (
+            <ChipRow
+              label="Poster design"
+              value={design}
+              options={[
+                { value: ROUTE, label: 'Route' },
+                ...places.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+              onChange={setDesign}
             />
           )}
         </div>

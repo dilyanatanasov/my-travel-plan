@@ -10,7 +10,6 @@ import type { TravelMode } from '../../types';
  * length) and keyTimes (fractions of total time), with a pause encoded as the
  * same keyPoint twice. The altitude profile rides the same clock: climb to a
  * held 1.9× cruise inside each leg's slice, ground size through every stop.
- * The contrail's tip tracks the plane: dashoffset is 1 - lengthFraction.
  *
  * Replay mode (legDurationSeconds provided) times legs by real distance; the
  * ambient selected-route loop keeps its flat per-leg pace (it is scenery,
@@ -38,7 +37,6 @@ export interface FlightTimeline {
   motionKeyTimes: string;
   altitudeValues: string;
   altitudeKeyTimes: string;
-  contrailValues: string;
   /** The shadow's position on the ground track, on motionKeyTimes. */
   shadowKeyPoints: string;
   /**
@@ -153,42 +151,41 @@ export function buildFlightTimeline(
     motionKeyTimes: keyTimes.join(';'),
     altitudeValues: altitudeValuesArr.join(';'),
     altitudeKeyTimes: altitudeKeyTimesArr.join(';'),
-    contrailValues: keyPoints.map((p) => (1 - Number(p)).toFixed(4)).join(';'),
     shadowKeyPoints: shadowPoints.join(';'),
     legWindows,
   };
 }
 
 /**
- * The same draw-on animation, some seconds behind. Stacked under the fresh
- * trail with a wider stroke, it is what makes the contrail spread with age.
+ * One leg's trail: a dash on a path with pathLength 1, uncovered as the
+ * vehicle passes and left lit once it has landed. `ageSeconds` runs it that
+ * far behind; stacked under the fresh trail with a wider stroke, that is what
+ * makes a contrail spread with age.
  */
-export function delayTrail(
-  values: string,
-  keyTimes: string,
-  delay: number,
-): { values: string; keyTimes: string } {
-  if (delay <= 0) return { values, keyTimes };
-  const v = values.split(';').map(Number);
-  const times = keyTimes.split(';').map((time) => Number(time) + delay);
-  const outValues = [v[0]];
-  const outTimes = [0];
-  for (let i = 0; i < v.length; i++) {
-    if (times[i] >= 1) {
-      // Cut the list exactly at the end of the clock, where SMIL needs it.
-      const before = times[i - 1] ?? 0;
-      const share = (1 - before) / Math.max(times[i] - before, 1e-6);
-      const previous = v[i - 1] ?? v[0];
-      outValues.push(previous + (v[i] - previous) * share);
-      outTimes.push(1);
-      break;
-    }
-    outValues.push(v[i]);
-    outTimes.push(times[i]);
+export function buildTrail(
+  mode: TravelMode,
+  leg: { start: number; end: number },
+  ageSeconds: number,
+  totalSeconds: number,
+): { dashOffsets: string; keyTimes: string } {
+  const age = ageSeconds / Math.max(totalSeconds, 0.01);
+  const span = leg.end - leg.start;
+  const steps = stepsFor(mode);
+  const points: [number, number][] = [[0, 0]];
+  for (let k = 0; k <= steps; k++) {
+    points.push([leg.start + age + (k / steps) * span, travelEase(mode, k / steps)]);
   }
+  // SMIL needs the list to end exactly at 1, even mid-trail.
+  const kept = points.filter(([time]) => time < 1);
+  const next = points[kept.length];
+  const [lastTime, lastFlown] = kept[kept.length - 1];
+  const flownAtEnd = next
+    ? lastFlown + ((next[1] - lastFlown) * (1 - lastTime)) / Math.max(next[0] - lastTime, 1e-6)
+    : lastFlown;
+  kept.push([1, flownAtEnd]);
   return {
-    values: outValues.map((n) => n.toFixed(4)).join(';'),
-    keyTimes: outTimes.map((n) => (Number.isInteger(n) ? String(n) : n.toFixed(4))).join(';'),
+    dashOffsets: kept.map(([, flown]) => (1 - flown).toFixed(4)).join(';'),
+    keyTimes: kept.map(([time]) => (time === 0 || time === 1 ? String(time) : time.toFixed(4))).join(';'),
   };
 }
 

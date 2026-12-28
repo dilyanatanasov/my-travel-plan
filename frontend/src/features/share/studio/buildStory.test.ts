@@ -106,6 +106,18 @@ describe('buildPeriodStory', () => {
     expect(story).toMatchObject({ flights: 2, km: 2000, overlandKm: 0 });
   });
 
+  it('never takes the day a country was tapped for the year of a visit', () => {
+    const tapped = { ...visit('IT', 'trip', '2026-08-18'), createdAt: '2026-08-18T10:00:00.000Z' };
+    const story = buildPeriodStory({ ...input, visits: [...input.visits, tapped] }, '2026');
+    expect(story.countries.map((c) => c.name)).toEqual(['Japan']);
+  });
+
+  it('names the city people mean, not the suburb of the runway', () => {
+    const ist = { ...airport('Arnavutköy, Istanbul', 'BG', 28.7, 41.3), iataCode: 'IST' };
+    const story = buildPeriodStory({ ...input, journeys: [trip([SOF, ist], '2026-04-02')] }, '2026');
+    expect(story.trips[0].legs[0].to.name).toBe('Istanbul');
+  });
+
   it('counts all time the way the map does and never counts a planned trip', () => {
     const story = buildPeriodStory(input, 'all');
     expect(story.countries.map((c) => c.name)).toEqual(['Bulgaria', 'Italy', 'Japan']);

@@ -1,3 +1,4 @@
+import type { Continent } from '../../../components/FlightMap/continentUtils';
 import type { Alpha3, TravelMode } from '../../../types';
 
 /** One end of a leg, resolved from an airport or a city. */
@@ -37,7 +38,7 @@ export interface ShareStory {
   period: string;
   trips: StoryTrip[];
   /** Countries that count, home left out for a year or a trip. */
-  countries: { iso3: Alpha3; name: string }[];
+  countries: { iso3: Alpha3; name: string; continent: Continent }[];
   /** Countries painted on the globe: the counted ones plus home. */
   lit: Alpha3[];
   flights: number;
@@ -46,7 +47,7 @@ export interface ShareStory {
   overlandKm: number;
 }
 
-export type PosterId = 'orbit' | 'contrails' | 'collection' | 'departures' | 'trip';
+export type PosterId = 'orbit' | 'contrails' | 'collection' | 'departures' | 'places' | 'trip';
 
 /** 4:5 for feeds, 9:16 for stories. */
 export type PosterFormat = 'post' | 'story';

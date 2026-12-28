@@ -1,3 +1,4 @@
+import { visitDay } from '../../features/visits/visitDate';
 import { useMemo, useState } from 'react';
 import type { Alpha2, FlightJourney, Visit, VisitType } from '../../types';
 import { journeyRouteLabel, legEndpoints } from '../FlightMap/routeUtils';
@@ -157,8 +158,9 @@ function CountryDetailCard({
         if (!Number.isNaN(time)) dates.push(time);
       }
     }
-    if (visit?.visitedAt) {
-      const time = new Date(visit.visitedAt).getTime();
+    const day = visitDay(visit);
+    if (day) {
+      const time = new Date(day).getTime();
       if (!Number.isNaN(time)) dates.push(time);
     }
     dates.sort((a, b) => a - b);
@@ -188,7 +190,7 @@ function CountryDetailCard({
     that come from journeys are changed on the journey.
   */
   const [isDating, setIsDating] = useState(false);
-  const ownDate = visit?.visitedAt?.slice(0, 10) ?? null;
+  const ownDate = visitDay(visit);
   const takesDate =
     visit !== null &&
     currentType !== 'wishlist' &&

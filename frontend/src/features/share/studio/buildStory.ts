@@ -1,3 +1,6 @@
+import { getContinent } from '../../../components/FlightMap/continentUtils';
+import { placeName } from '../../tripEntry/places';
+import { visitDay } from '../../visits/visitDate';
 import type { Alpha3, Country, FlightJourney, LonLatTuple, Visit } from '../../../types';
 import { geoDistance } from 'd3-geo';
 import { legEndpoints, legMode } from '../../../components/FlightMap/routeUtils';
@@ -34,7 +37,7 @@ function pastJourneys({ journeys, today }: StoryInput): FlightJourney[] {
 }
 
 /** Years come from the text: Date would move 1 January west of UTC. */
-const visitYear = (visit: Visit) => (visit.visitedAt ? Number(visit.visitedAt.slice(0, 4)) : null);
+const visitYear = (visit: Visit) => Number(visitDay(visit)?.slice(0, 4)) || null;
 
 function tripDateLabel(journey: FlightJourney, withYear: boolean): string | null {
   const year = journeyYear(journey);
@@ -64,7 +67,7 @@ function toTrip(
     const ends = legEndpoints(leg);
     if (!ends) continue;
     const place = (end: typeof ends.departure, isCity: boolean): StoryPlace => ({
-      name: end.city || end.name,
+      name: isCity ? end.city || end.name : placeName(end),
       code: isCity ? null : end.iataCode,
       lon: Number(end.longitude),
       lat: Number(end.latitude),
@@ -92,6 +95,12 @@ function totals(trips: StoryTrip[]) {
 const placesOf = (trips: StoryTrip[]) =>
   trips.flatMap((trip) => trip.legs.flatMap((leg) => [leg.from, leg.to]));
 
+const storyCountry = ({ isoCode, isoCode2, name }: Country) => ({
+  iso3: isoCode,
+  name,
+  continent: getContinent(isoCode2),
+});
+
 /** Newest year first, then all time. */
 export function listPeriods(input: StoryInput): { key: string; label: string }[] {
   const now = input.today ?? new Date().toISOString().slice(0, 10);
@@ -102,7 +111,7 @@ export function listPeriods(input: StoryInput): { key: string; label: string }[]
   }
   for (const visit of input.visits) {
     const year = visitYear(visit);
-    if (year && isBeenThere(visit) && visit.visitedAt!.slice(0, 10) <= now) years.add(year);
+    if (year && isBeenThere(visit) && visitDay(visit)! <= now) years.add(year);
   }
   return [
     ...[...years].sort((a, b) => b - a).map((y) => ({ key: String(y), label: String(y) })),
@@ -120,7 +129,7 @@ export function buildPeriodStory(input: StoryInput, key: string): ShareStory {
   const homeIso3 = input.homeIso2 ? byIso2.get(input.homeIso2)?.isoCode : undefined;
   if (homeIso3) home.add(homeIso3);
 
-  const counted = new Map<Alpha3, string>();
+  const counted = new Map<Alpha3, Country>();
   const year = key === ALL_TIME ? null : Number(key);
   const chosen = year === null ? past : past.filter((j) => journeyYear(j) === year);
   const trips = chosen
@@ -129,7 +138,7 @@ export function buildPeriodStory(input: StoryInput, key: string): ShareStory {
 
   if (year === null) {
     for (const { country } of been) {
-      if (!country.isTerritory) counted.set(country.isoCode, country.name);
+      if (!country.isTerritory) counted.set(country.isoCode, country);
     }
   } else {
     // Only ever changed planes there: seen from the terminal, not visited.
@@ -144,13 +153,13 @@ export function buildPeriodStory(input: StoryInput, key: string): ShareStory {
     const touched = [
       ...placesOf(trips).map((p) => p.iso3 as string | null),
       ...been
-        .filter((v) => visitYear(v) === year && v.visitedAt!.slice(0, 10) <= now)
+        .filter((v) => visitYear(v) === year && visitDay(v)! <= now)
         .map((v) => v.country.isoCode as string),
     ];
     for (const iso of touched) {
       if (!iso || home.has(iso) || passedThrough.has(iso)) continue;
       const country = byIso3.get(iso);
-      if (country && !country.isTerritory) counted.set(country.isoCode, country.name);
+      if (country && !country.isTerritory) counted.set(country.isoCode, country);
     }
   }
 
@@ -161,7 +170,7 @@ export function buildPeriodStory(input: StoryInput, key: string): ShareStory {
     title: year === null ? 'My travels' : `My ${year}`,
     period: year === null ? 'so far' : `in ${year}`,
     trips,
-    countries: [...counted].map(([iso3, name]) => ({ iso3, name })),
+    countries: [...counted.values()].map(storyCountry),
     lit: [...lit],
     ...totals(trips),
   };
@@ -185,7 +194,7 @@ export function buildTripStory(
   homeIso2?: string | null,
 ): ShareStory {
   const byIso2 = isoIndex(countries);
-  const names = new Map(countries.map((c) => [c.isoCode, c.name]));
+  const byIso3 = new Map(countries.map((c) => [c.isoCode, c]));
   const homeIso3 = homeIso2 ? byIso2.get(homeIso2)?.isoCode : undefined;
   const trip = toTrip(journey, byIso2, tripDateLabel(journey, false));
   const touched = [
@@ -199,7 +208,8 @@ export function buildTripStory(
     trips: trip.legs.length ? [trip] : [],
     countries: touched
       .filter((iso3) => iso3 !== homeIso3)
-      .map((iso3) => ({ iso3, name: names.get(iso3) ?? iso3 })),
+      .flatMap((iso3) => byIso3.get(iso3) ?? [])
+      .map(storyCountry),
     lit: touched,
     ...totals([trip]),
   };

@@ -228,6 +228,63 @@ export function lift(cam: Camera, lon: number, lat: number, alt = 0) {
   };
 }
 
+/**
+ * The angle that shows the most of these places, as close as it can stay to
+ * the one asked for: seen from the north, New York and Tokyo share a globe.
+ */
+export function faceAll(cam: Camera, places: StoryPlace[]): Camera {
+  let best = cam;
+  let bestScore = Infinity;
+  const aim: LonLatTuple = [cam.lon, cam.lat];
+  const consider = (lon: number, lat: number) => {
+    // A place right on the rim is as good as hidden.
+    const hidden = places.filter((p) => geoDistance(lonLat(p), [lon, lat]) > 1.4).length;
+    const score = hidden * 10 + geoDistance(aim, [lon, lat]);
+    if (score < bestScore) {
+      bestScore = score;
+      best = { ...cam, lon, lat };
+    }
+  };
+  consider(cam.lon, cam.lat);
+  for (let lat = -60; lat <= 70; lat += 10) {
+    for (let lon = -180; lon < 180; lon += 10) consider(lon, lat);
+  }
+  return best;
+}
+
+/**
+ * Pull the camera back, and nudge it, until everything that shows of these
+ * routes is inside the box. Without it a long arc climbs off the paper.
+ */
+export function keepInside(
+  cam: Camera,
+  routes: Route[],
+  box: { left: number; top: number; right: number; bottom: number },
+): Camera {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const unit = { ...cam, x: 0, y: 0, R: 1 };
+  for (const route of routes) {
+    for (let i = 0; i <= 24; i++) {
+      const q = route.at(i / 24);
+      const p = lift(unit, q.lon, q.lat, q.alt);
+      if (!p.seen) continue;
+      [x0, y0, x1, y1] = [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)];
+    }
+  }
+  if (x1 < x0) return cam;
+  const R = Math.min(
+    cam.R,
+    (box.right - box.left) / Math.max(x1 - x0, 0.01),
+    (box.bottom - box.top) / Math.max(y1 - y0, 0.01),
+  );
+  return {
+    ...cam,
+    R,
+    x: clamp(cam.x, box.left - x0 * R, box.right - x1 * R),
+    y: clamp(cam.y, box.top - y0 * R, box.bottom - y1 * R),
+  };
+}
+
 export function skyGradient(g: Ctx, width: number, height: number, stops: readonly string[]) {
   const sky = g.createLinearGradient(0, 0, 0, height);
   stops.forEach((color, i) => sky.addColorStop(i / Math.max(stops.length - 1, 1), color));

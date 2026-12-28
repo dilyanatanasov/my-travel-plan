@@ -14,6 +14,7 @@ import { track } from '../../lib/analytics';
 import { buildPeriodStory, listPeriods } from './studio/buildStory';
 import { createFilm } from './studio/film';
 import { availablePosters, renderPosterCanvas } from './studio/posters';
+import { placesOf } from './studio/places';
 import { previewPng } from './studio/pngBlob';
 import FilmView from './studio/FilmView';
 import PosterView from './studio/PosterView';
@@ -26,6 +27,7 @@ const POSTER_LABELS: Record<PosterId, string> = {
   contrails: 'Contrails',
   collection: 'Collection',
   departures: 'Departures',
+  places: 'Places',
   trip: 'One trip',
 };
 
@@ -34,6 +36,7 @@ function SharePanel() {
   const [view, setView] = useState<'poster' | 'film'>('poster');
   const [poster, setPoster] = useState<PosterId>('orbit');
   const [format, setFormat] = useState<PosterFormat>('post');
+  const [placeId, setPlaceId] = useState<string | null>(null);
 
   const { user, isGuest } = useAuth();
   const { showToast } = useToast();
@@ -81,6 +84,9 @@ function SharePanel() {
   const story = useMemo(() => buildPeriodStory(input, activePeriod), [input, activePeriod]);
   const styles = useMemo(() => availablePosters(story), [story]);
   const activePoster = styles.includes(poster) ? poster : (styles[0] ?? 'orbit');
+  const places = useMemo(() => placesOf(story), [story]);
+  // The chosen place may not be part of the next year picked.
+  const activePlace = places.find((p) => p.id === placeId)?.id ?? places[0]?.id;
   const canFilm = story.trips.length > 0;
   const activeView = canFilm ? view : 'poster';
 
@@ -94,8 +100,8 @@ function SharePanel() {
   const shareUrl = token ? `${window.location.origin}/s/${token}` : null;
 
   const render = useCallback(
-    () => renderPosterCanvas(activePoster, story, format),
-    [activePoster, story, format],
+    () => renderPosterCanvas(activePoster, story, format, activePlace),
+    [activePoster, story, format, activePlace],
   );
   const load = useCallback(() => createFilm(story), [story]);
 
@@ -108,12 +114,12 @@ function SharePanel() {
   const uploadPreview = useCallback(async () => {
     try {
       const canvas =
-        drawnRef.current ?? (await renderPosterCanvas(activePoster, story, 'post'));
+        drawnRef.current ?? (await renderPosterCanvas(activePoster, story, 'post', activePlace));
       await uploadShareCard(await previewPng(canvas));
     } catch {
       /* see above */
     }
-  }, [activePoster, story, uploadShareCard]);
+  }, [activePoster, story, activePlace, uploadShareCard]);
   useEffect(() => {
     drawnRef.current = null;
   }, [render]);
@@ -179,7 +185,7 @@ function SharePanel() {
   }
 
   return (
-    <div className="space-y-4 max-w-md mx-auto">
+    <div className="space-y-4 max-w-md mx-auto [--share-chrome:27.5rem] lg:[--share-chrome:24.5rem]">
       {canFilm && (
         <Segmented
           label="What to share"
@@ -217,7 +223,7 @@ function SharePanel() {
             style={activePoster}
             tall={format === 'story'}
             alt={`${POSTER_LABELS[activePoster]} poster: ${headline}`}
-            filename={`contrail-${activePeriod}-${activePoster}.png`}
+            filename={`contrail-${activePeriod}-${activePoster === 'places' ? activePlace?.toLowerCase().replace(/\s+/g, '-') : activePoster}.png`}
             shareTitle="myContrail map"
             shareText={headline}
             onDrawn={handleDrawn}
@@ -228,6 +234,14 @@ function SharePanel() {
             options={styles.map((id) => ({ value: id, label: POSTER_LABELS[id] }))}
             onChange={setPoster}
           />
+          {activePoster === 'places' && places.length > 1 && (
+            <ChipRow
+              label="Which place"
+              value={activePlace ?? ''}
+              options={places.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={setPlaceId}
+            />
+          )}
           <Segmented
             label="Shape"
             value={format}

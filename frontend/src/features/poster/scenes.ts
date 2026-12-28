@@ -9,6 +9,7 @@ import {
   drawRoute,
   drawTraveller,
   INK_TEAL,
+  keepInside,
   lift,
   lonLat,
   PLUM_GLOBE,
@@ -39,7 +40,10 @@ export const heroScene =
           return centre ? [centre] : [];
         });
     const view = seen.length ? bestView(seen) : { lon: 14, lat: 40 };
-    const cam: Camera = {
+    const routes = uniqueRoutes(legs)
+      .sort((a, b) => b.span - a.span)
+      .slice(0, MAX_ROUTES);
+    const rising: Camera = {
       x: w * 0.6,
       y: h * 1.02,
       R: Math.min(w * 0.6, h * 0.61),
@@ -47,11 +51,10 @@ export const heroScene =
       // Only the top half shows, so look below the places to raise them.
       lat: clamp(view.lat - 22, -60, 40),
     };
+    // The planet may run off the picture, its routes may not.
+    const cam = keepInside(rising, routes, { left: 14, top: h * 0.3, right: w - 14, bottom: h * 3 });
     g.clearRect(0, 0, w, h);
     drawGlobe(g, cam, { ...TEAL_GLOBE, lineWidth: 0.6 }, world.fine, litBy(story.lit), world.centreOf);
-    const routes = uniqueRoutes(legs)
-      .sort((a, b) => b.span - a.span)
-      .slice(0, MAX_ROUTES);
     const width = routes.length > 20 ? 1.2 : 1.8;
     routes.forEach((route) =>
       drawRoute(g, cam, route, { color: '#fff6e6', width, shadow: '#1d1208' }),
@@ -111,32 +114,61 @@ export const tripScene =
     drawTraveller(g, cam, main, 0.54, clamp(longest * R * 0.36, 16, 40), PLUM_GLOBE.sea);
   };
 
-/** Distance flown as laps of the Earth: the last whole one and the current. */
+/** Distance flown as one trail round and round the Earth, a mark for every time around. */
 export const lapsScene =
   (laps: number): Scene =>
   (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    const whole = Math.floor(laps);
-    const rows = whole > 0 ? [whole, whole + 1] : [1];
-    const full = w - 34;
-    rows.forEach((lap, i) => {
-      const y = 24 + i * 58;
-      const share = clamp(laps - lap + 1);
-      const end = Math.max(full * share, 14);
-      const trail = g.createLinearGradient(0, 0, end, 0);
-      trail.addColorStop(0, 'rgba(255,255,255,.18)');
-      trail.addColorStop(1, '#fff');
-      g.fillStyle = trail;
-      g.beginPath();
-      g.moveTo(0, y - 6);
-      g.lineTo(end, y - 1.5);
-      g.lineTo(end, y + 1.5);
-      g.lineTo(0, y + 6);
-      g.fill();
-      if (share < 1) drawPlane(g, end + 12, y, 0, 36, '#fff');
-      else drawDot(g, end, y, 5, '#fff');
-      g.fillStyle = '#fff';
-      g.font = body(14, 600);
-      g.fillText(`Lap ${lap}`, 0, y + 27);
-    });
+    const goal = Math.floor(laps) + 1;
+    const [left, right, y] = [4, w - 26, 34];
+    const at = (n: number) => left + ((right - left) * n) / goal;
+    const here = Math.max(at(laps), left + 18);
+
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,.35)';
+    g.lineWidth = 3;
+    g.setLineDash([0.1, 9]);
+    g.beginPath();
+    g.moveTo(here + 24, y);
+    g.lineTo(right, y);
+    g.stroke();
+    g.setLineDash([]);
+    const trail = g.createLinearGradient(left, 0, here, 0);
+    trail.addColorStop(0, 'rgba(255,255,255,.25)');
+    trail.addColorStop(1, '#fff');
+    g.fillStyle = trail;
+    g.beginPath();
+    g.moveTo(left, y - 6);
+    g.lineTo(here, y - 2);
+    g.lineTo(here, y + 2);
+    g.lineTo(left, y + 6);
+    g.fill();
+
+    // A small planet for every time around; far travellers get every 2nd, 5th...
+    const step = [1, 2, 5, 10, 20, 50, 100].find((n) => goal / n <= 6) ?? Math.ceil(goal / 6);
+    g.textAlign = 'center';
+    g.font = body(14, 700);
+    const marks = Array.from({ length: goal }, (_, i) => i + 1).filter(
+      (n) => n === goal || (n % step === 0 && goal - n >= step * 0.8),
+    );
+    for (const n of marks) {
+      const x = at(n);
+      const done = n <= laps;
+      if (Math.abs(x - here) > 26 || !done) {
+        drawDot(g, x, y, 11, done ? '#fff' : '#2b6da5', '#fff');
+        if (done) {
+          g.strokeStyle = '#2b6da5';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.ellipse(x, y, 4.5, 11, 0, 0, Math.PI * 2);
+          g.moveTo(x - 11, y);
+          g.lineTo(x + 11, y);
+          g.stroke();
+        }
+      }
+      g.fillStyle = done ? '#fff' : 'rgba(255,255,255,.75)';
+      g.fillText(n === 1 ? 'Once' : n === 2 ? 'Twice' : `${n} times`, clamp(x, 24, w - 26), y + 36);
+    }
+    g.textAlign = 'left';
+    drawPlane(g, here + 8, y, 0, 34, '#fff', '#2b6da5');
   };

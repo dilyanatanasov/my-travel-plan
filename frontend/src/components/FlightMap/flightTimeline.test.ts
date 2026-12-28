@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFlightTimeline, buildWake, delayTrail } from './flightTimeline';
+import { buildFlightTimeline, buildTrail, buildWake } from './flightTimeline';
 import { travelEase } from './flightMotion';
 import {
   legFlightSeconds,
@@ -44,9 +44,6 @@ describe('buildFlightTimeline', () => {
       expect(last(timeline.altitudeKeyTimes)).toBe('1');
     });
 
-    it('contrail offset mirrors the plane position (1 - fraction)', () => {
-      expect(timeline.contrailValues).toBe('1.0000;0.0000');
-    });
   });
 
   describe('three legs (replay mode)', () => {
@@ -92,14 +89,6 @@ describe('buildFlightTimeline', () => {
       expect(last(timeline.motionKeyPoints)).toBe('1');
       expect(last(timeline.motionKeyTimes)).toBe('1');
       expect(last(timeline.altitudeKeyTimes)).toBe('1');
-    });
-
-    it('keeps the contrail list in lockstep with the motion list', () => {
-      const contrail = nums(timeline.contrailValues);
-      expect(contrail).toHaveLength(points.length);
-      contrail.forEach((value, i) => {
-        expect(value).toBeCloseTo(1 - points[i], 3);
-      });
     });
 
     it('dips the altitude back to ground size through each pause', () => {
@@ -204,14 +193,34 @@ describe('buildFlightTimeline', () => {
   });
 });
 
-describe('delayTrail', () => {
-  it('runs behind and still ends exactly on the clock', () => {
-    const trail = delayTrail('1;0', '0;1', 0.25);
-    expect(trail.keyTimes).toBe('0;0.2500;1');
-    expect(trail.values).toBe('1.0000;1.0000;0.2500');
+describe('buildTrail', () => {
+  const leg = { start: 0.4, end: 0.9 };
+
+  it('uncovers the leg only while it is travelled and leaves it lit', () => {
+    const trail = buildTrail('train', leg, 0, 20);
+    const times = nums(trail.keyTimes);
+    const offsets = nums(trail.dashOffsets);
+    expect(offsets).toHaveLength(times.length);
+    expectMonotonic(times);
+    expect(offsets[times.indexOf(0.4)]).toBe(1);
+    expect(last(trail.dashOffsets)).toBe('0.0000');
+    expect(last(trail.keyTimes)).toBe('1');
   });
 
-  it('is the original when there is no delay', () => {
-    expect(delayTrail('1;0', '0;1', 0)).toEqual({ values: '1;0', keyTimes: '0;1' });
+  it('keeps its tip on the vehicle', () => {
+    const timeline = buildFlightTimeline([{ screenLen: 100, distanceKm: 900, mode: 'flight' }]);
+    const trail = buildTrail('flight', timeline.legWindows[0], 0, timeline.totalSeconds);
+    const plane = new Map(
+      nums(timeline.motionKeyTimes).map((t, i) => [t, nums(timeline.motionKeyPoints)[i]]),
+    );
+    nums(trail.keyTimes).forEach((t, i) => {
+      expect(nums(trail.dashOffsets)[i]).toBeCloseTo(1 - (plane.get(t) ?? NaN), 3);
+    });
+  });
+
+  it('ends on the clock when older vapour is still catching up', () => {
+    const trail = buildTrail('flight', { start: 0, end: 1 }, 0.75, 3);
+    expect(last(trail.keyTimes)).toBe('1');
+    expect(Number(last(trail.dashOffsets))).toBeGreaterThan(0);
   });
 });

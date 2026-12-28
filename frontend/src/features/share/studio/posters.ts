@@ -4,6 +4,7 @@ import {
   geoPath,
 } from 'd3-geo';
 import { tripDestination } from './buildStory';
+import { drawPlace, placesOf, type StoryPlaceScene } from './places';
 import {
   body,
   clamp,
@@ -15,9 +16,11 @@ import {
   drawRoute,
   drawText,
   drawTraveller,
+  faceAll,
   fitCountry,
   formatKm,
   INK_TEAL,
+  keepInside,
   lift,
   loadStudioFonts,
   loadStudioWorld,
@@ -32,7 +35,6 @@ import {
   TEAL_SKY,
   uniquePlaces,
   uniqueRoutes,
-  type Camera,
   type StudioWorld,
 } from './painter';
 import {
@@ -47,7 +49,7 @@ import {
 type Ctx = CanvasRenderingContext2D;
 
 /** What every design is handed: the frame, and where its text may start. */
-interface Sheet {
+export interface Sheet {
   g: Ctx;
   W: number;
   H: number;
@@ -56,6 +58,7 @@ interface Sheet {
   /** Baseline of the address. */
   foot: number;
   world: StudioWorld;
+  place?: StoryPlaceScene;
 }
 
 const SITE = 'mycontrail.com';
@@ -93,10 +96,17 @@ function orbit(sheet: Sheet, story: ShareStory) {
   const view = bestView(points);
   const R = 610 + top * 0.4;
   // Looking from a little south lifts the routes into the open part of the frame.
-  const cam: Camera = { x: W / 2, y: H * 0.71, R, lon: view.lon, lat: clamp(view.lat - 16, -50, 40) };
+  const routes = uniqueRoutes(legs);
+  const cam = keepInside(
+    faceAll(
+      { x: W / 2, y: H * 0.71, R, lon: view.lon, lat: clamp(view.lat - 16, -50, 40) },
+      uniquePlaces(legs),
+    ),
+    routes,
+    { left: 48, top: 290 + top, right: W - 48, bottom: sheet.foot - 70 },
+  );
   drawGlobe(g, cam, TEAL_GLOBE, world.coarse, new Map(story.lit.map((iso) => [iso, 1])), world.centreOf);
 
-  const routes = uniqueRoutes(legs);
   const busy = clamp((routes.length - 12) / 60);
   const width = 6 - 3.4 * busy;
   routes.forEach((route) =>
@@ -342,13 +352,19 @@ function oneTrip(sheet: Sheet, story: ShareStory) {
       ? clamp(390 / Math.sin(Math.min(reach, Math.PI / 2)), 430, 600)
       : clamp(400 / Math.sin(reach), 700, 2400);
   const tilt = reach > 0.8 ? 0.24 : Math.asin(clamp((R - (focus - horizon)) / R, 0, 0.846));
-  const cam: Camera = {
-    x: W / 2,
-    y: focus + R * Math.sin(tilt),
-    R,
-    lon: middle.lon,
-    lat: middle.lat - (tilt * 180) / Math.PI,
-  };
+  const longest = Math.max(...legs.map((leg) => geoDistance(lonLat(leg.from), lonLat(leg.to))));
+  const routes = uniqueRoutes(legs, clamp(longest * 0.24, 0.02, 0.3));
+  const cam = keepInside(
+    {
+      x: W / 2,
+      y: focus + R * Math.sin(tilt),
+      R,
+      lon: middle.lon,
+      lat: middle.lat - (tilt * 180) / Math.PI,
+    },
+    routes,
+    { left: 60, top: 350 + top, right: W - 60, bottom: sheet.foot - 110 },
+  );
   const crown = cam.y - R;
   drawDot(g, 800, Math.max(crown - 60, 350 + top), 130, '#e8552d');
   drawGlobe(
@@ -360,8 +376,6 @@ function oneTrip(sheet: Sheet, story: ShareStory) {
     world.centreOf,
   );
 
-  const longest = Math.max(...legs.map((leg) => geoDistance(lonLat(leg.from), lonLat(leg.to))));
-  const routes = uniqueRoutes(legs, clamp(longest * 0.24, 0.02, 0.3));
   // Everything on a short hop shrinks with it, or the plane would hide the trip.
   const width = clamp((longest * R) / 26, 4, routes.length > 5 ? 6 : 9);
   routes.forEach((route) => drawRoute(g, cam, route, { color: '#fff', width, shadow: '#2c0a1d' }));
@@ -410,18 +424,25 @@ const DESIGNS: Record<PosterId, (sheet: Sheet, story: ShareStory) => void> = {
   contrails,
   collection,
   departures,
+  places: (sheet, story) => {
+    const place = sheet.place ?? placesOf(story)[0];
+    if (place) drawPlace(sheet, story, place);
+  },
   trip: oneTrip,
 };
 
 /** The designs this story has enough in it for, best first. */
 export function availablePosters(story: ShareStory): PosterId[] {
   const legs = legsOf(story).length;
-  if (story.kind === 'trip') return legs > 0 ? ['trip'] : [];
+  const places: PosterId[] = placesOf(story).length > 0 ? ['places'] : [];
+  if (story.kind === 'trip') return legs > 0 ? ['trip', ...places] : [];
   const ids: PosterId[] = [];
   if (legs > 0 || story.countries.length > 0) ids.push('orbit');
   if (story.flights > 0) ids.push('contrails');
   if (story.countries.length > 0) ids.push('collection');
   if (story.flights > 0) ids.push('departures');
+  // Right after the globe: it is the one people have not seen before.
+  ids.splice(1, 0, ...places);
   return ids;
 }
 
@@ -429,6 +450,8 @@ export async function renderPosterCanvas(
   id: PosterId,
   story: ShareStory,
   format: PosterFormat,
+  /** Which place, for the places design; the most travelled one if absent. */
+  placeId?: string,
 ): Promise<HTMLCanvasElement> {
   if (!availablePosters(story).includes(id)) {
     throw new ShareStudioError('There is nothing to draw here yet');
@@ -452,7 +475,7 @@ export async function renderPosterCanvas(
   if (!g) throw new ShareStudioError('Your browser could not create the image');
   const tall = format === 'story';
   DESIGNS[id](
-    { g, W: width, H: height, top: tall ? 130 : 0, foot: tall ? height - 150 : height - 50, world },
+    { g, W: width, H: height, top: tall ? 130 : 0, foot: tall ? height - 150 : height - 50, world, place: placesOf(story).find((p) => p.id === placeId) },
     story,
   );
   return canvas;

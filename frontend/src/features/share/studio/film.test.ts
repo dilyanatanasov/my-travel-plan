@@ -16,7 +16,7 @@ const story = (legs: StoryLeg[]): ShareStory => ({
   title: 'My 2026',
   period: 'in 2026',
   trips: [{ dateLabel: null, legs }],
-  countries: [1, 2, 3, 4].map((i) => ({ iso3: isoOf(i), name: `Country ${i}` })),
+  countries: [1, 2, 3, 4].map((i) => ({ iso3: isoOf(i), name: `Country ${i}`, continent: 'Europe' as const })),
   lit: [0, 1, 2, 3, 4].map(isoOf),
   flights: legs.filter((l) => l.mode === 'flight').length,
   km: legs.filter((l) => l.mode === 'flight').reduce((n, l) => n + l.km, 0),

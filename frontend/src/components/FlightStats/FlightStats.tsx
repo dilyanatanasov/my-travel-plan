@@ -18,6 +18,15 @@ import { legEndpoints, legMode } from '../FlightMap/routeUtils';
 import ModeIcon from '../ui/ModeIcon';
 import YearBlock from './YearBlock';
 
+const EARTH_KM = 40_075;
+
+function nextTimeAround(times: number): string {
+  const next = Math.floor(times) + 1;
+  const km = formatKm(Math.max(Math.round(((next - times) * EARTH_KM) / 100) * 100, 100));
+  const goal = next === 1 ? 'once' : next === 2 ? 'twice' : `${next} times`;
+  return `About ${km} km more and you have been around ${goal}`;
+}
+
 /** Shared shell for "nothing here yet" and "that did not load". */
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
@@ -175,9 +184,10 @@ function FlightStats() {
             <p className="mt-0.5">{plural(stats.totalJourneys, 'journey')} in all</p>
             <PosterCanvas
               draw={laps}
-              label={`${stats.earthCircumferences.toFixed(2)} laps of the Earth`}
-              className={`w-full mt-5 ${stats.earthCircumferences >= 1 ? 'h-32' : 'h-16'}`}
+              label={`${stats.earthCircumferences.toFixed(2)} times around the Earth`}
+              className="w-full mt-5 h-20"
             />
+            <p className="font-semibold">{nextTimeAround(stats.earthCircumferences)}</p>
           </section>
 
           <YearBlock byYear={stats.byYear} strongestYear={stats.strongestYear} />
