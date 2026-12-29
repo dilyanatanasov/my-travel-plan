@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { asAlpha3 } from '../../../types';
 import { faceAll, keepInside, lift, uniqueRoutes, type Camera } from './painter';
-import { placesOf } from './places';
+import { cityOf, placesOf, sceneOf } from './places';
+import { CITY_SCENES, COUNTRY_SCENES } from './placeScenes';
 import type { ShareStory, StoryLeg, StoryPlace } from './types';
 
 const place = (name: string, lon: number, lat: number, iso3: string): StoryPlace => ({
@@ -35,9 +36,25 @@ const story: ShareStory = {
 };
 
 describe('placesOf', () => {
-  it('offers drawn countries by landings, then regions by countries', () => {
-    expect(placesOf(story).map((p) => p.id)).toEqual(['ITA', 'JPN', 'Europe', 'Asia']);
-    expect(placesOf(story)[2].countries).toEqual(['Italy', 'Austria']);
+  it('offers drawn places by landings, then regions by countries', () => {
+    const places = placesOf(story);
+    expect(places.map((p) => p.id)).toEqual(['ITA', 'Rome', 'JPN', 'Tokyo', 'AUT', 'Europe', 'Asia']);
+    expect(places.find((p) => p.id === 'Europe')?.countries).toEqual(['Italy', 'Austria']);
+  });
+  it('never offers a city at home', () => {
+    const varna = place('Varna', 27.8, 43.2, 'BGR');
+    const home = { ...story, trips: [{ dateLabel: null, legs: legs(varna, ROME, varna) }] };
+    expect(placesOf(home).map((p) => p.id)).not.toContain('Varna');
+  });
+  it('finds a city by where its airport is, and falls back to the country', () => {
+    expect(cityOf(place('Bakırköy, Istanbul', 28.75, 41.26, 'TUR'))?.name).toBe('Istanbul');
+    expect(cityOf(place('Ankara', 32.99, 40.13, 'TUR'))).toBeUndefined();
+    expect(sceneOf(place('Naples', 14.29, 40.88, 'ITA'), story)?.id).toBe('ITA');
+    expect(sceneOf(SOFIA, story)).toBeNull();
+  });
+  it('has one drawing per place, and every city in a drawn country', () => {
+    expect(new Set(CITY_SCENES.map((c) => c.name)).size).toBe(CITY_SCENES.length);
+    for (const { iso3 } of CITY_SCENES) expect(COUNTRY_SCENES[iso3]).toBeDefined();
   });
   it('offers nothing for a story without countries', () => {
     expect(placesOf({ ...story, countries: [] })).toEqual([]);

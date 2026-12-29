@@ -2,6 +2,7 @@ import { bestView } from '../../../components/TravelMap/globeUtils';
 import { travelEase } from '../../../components/FlightMap/flightMotion';
 import { geoDistance } from 'd3-geo';
 import { tripDestination } from './buildStory';
+import { CARD, cityOf, printCard, sceneOf, type StoryPlaceScene } from './places';
 import {
   body,
   clamp,
@@ -40,6 +41,7 @@ const PAUSE = 0.22;
 const PULL_BACK = 1.8;
 const ENDING = 2.2;
 const PHOTO_HOLD = 1.4;
+const POSTER_HOLD = 1.15;
 /** Long enough to tell a year, short enough to be watched to the end. */
 export const MAX_FILM_SECONDS = 45;
 /** A year or a trip is told in full; a lifetime is a selection of trips. */
@@ -47,6 +49,8 @@ export const MAX_FILM_LEGS: Record<ShareStory['kind'], number> = { year: 40, tri
 
 export interface FilmLeg {
   leg: StoryLeg;
+  /** When the film turns to it; later than that it takes off. */
+  begin: number;
   /** Take-off and landing, in seconds. */
   start: number;
   land: number;
@@ -56,6 +60,8 @@ export interface FilmLeg {
   kmBefore: number;
   kmAfter: number;
   hasPhoto: boolean;
+  /** The poster of the place, and when it is held up. */
+  poster: { place: StoryPlaceScene; from: number; to: number } | null;
   caption: { title: string; detail: string };
 }
 
@@ -105,15 +111,15 @@ export function featuredLegs(story: ShareStory, max = MAX_FILM_LEGS[story.kind])
  * A leg is about where it lands, unless only the way home was logged: then
  * the place it leaves is the one that was visited.
  */
-function captionOf(leg: StoryLeg, story: ShareStory, landedBefore: boolean): FilmLeg['caption'] {
+function isWayHomeOnly(leg: StoryLeg, story: ShareStory, landedBefore: boolean): boolean {
   const counted = (iso: string | null) => story.countries.some((c) => c.iso3 === iso);
   const goesHome =
     leg.to.iso3 !== null && story.lit.includes(leg.to.iso3) && !counted(leg.to.iso3);
-  if (goesHome && counted(leg.from.iso3) && !landedBefore) {
-    return { title: leg.from.name, detail: `back to ${leg.to.name}` };
-  }
-  return { title: leg.to.name, detail: `from ${leg.from.name}` };
+  return goesHome && counted(leg.from.iso3) && !landedBefore;
 }
+
+/** "Istanbul", not the suburb its airport stands in. */
+const nameOf = (stop: StoryLeg['to']) => cityOf(stop)?.name ?? stop.name;
 
 /** Pure timing, so the length and the counter can be checked without a canvas. */
 export function planFilm(story: ShareStory, photoLegIds: ReadonlySet<number> = new Set()): FilmPlan {
@@ -127,16 +133,28 @@ export function planFilm(story: ShareStory, photoLegIds: ReadonlySet<number> = n
   const natural = featured.map((leg) => 0.85 + routeOf(leg).span * 0.45);
   const flying = natural.reduce((a, b) => a + b, 0);
   const budget = MAX_FILM_SECONDS - OPENING - PULL_BACK - ENDING - featured.length * PAUSE;
-  // Photos get their time from the flights, but only up to a point.
-  let photosLeft = Math.max(0, Math.floor((budget - flying * 0.5) / PHOTO_HOLD));
-  const held = new Set<StoryLeg>();
-  for (const leg of featured) {
-    if (photosLeft > 0 && photoLegIds.has(leg.id)) {
-      held.add(leg);
-      photosLeft -= 1;
-    }
-  }
-  const pace = Math.min(1, (budget - held.size * PHOTO_HOLD) / Math.max(flying, 0.01));
+  const homeward = featured.map((leg, i) =>
+    isWayHomeOnly(leg, story, featured.slice(0, i).some((l) => l.to.name === leg.from.name)),
+  );
+  // Pictures get their time from the flights, but only up to a point.
+  const allowance = Math.max(0, budget - flying * 0.5);
+  let holding = 0;
+  const hold = (seconds: number) => {
+    if (holding + seconds > allowance) return false;
+    holding += seconds;
+    return true;
+  };
+  // The owner's own photos first, then a poster the first time each place comes up.
+  const held = new Set(featured.filter((leg) => photoLegIds.has(leg.id) && hold(PHOTO_HOLD)));
+  const posters = new Map<StoryLeg, StoryPlaceScene>();
+  const shown = new Set<string>();
+  featured.forEach((leg, i) => {
+    const place = sceneOf(homeward[i] ? leg.from : leg.to, story);
+    if (!place || shown.has(place.id) || held.has(leg) || !hold(POSTER_HOLD)) return;
+    shown.add(place.id);
+    posters.set(leg, place);
+  });
+  const pace = Math.min(1, (budget - holding) / Math.max(flying, 0.01));
 
   let clock = OPENING;
   let km = 0;
@@ -149,23 +167,27 @@ export function planFilm(story: ShareStory, photoLegIds: ReadonlySet<number> = n
       km += counts(counting);
       if (counting === leg) break;
     }
-    const start = clock;
+    const begin = clock;
+    const place = posters.get(leg);
+    // A place we only ever leave is shown before leaving it.
+    const start = begin + (place && homeward[i] ? POSTER_HOLD : 0);
     const land = start + natural[i] * pace;
     const hasPhoto = held.has(leg);
-    clock = land + PAUSE + (hasPhoto ? PHOTO_HOLD : 0);
+    clock = land + PAUSE + (hasPhoto ? PHOTO_HOLD : place && !homeward[i] ? POSTER_HOLD : 0);
+    const [from, to] = homeward[i] ? [begin + 0.1, start + 0.1] : [land + 0.1, clock - 0.05];
     return {
       leg,
+      begin,
       start,
       land,
       leave: clock,
       kmBefore,
       kmAfter: i === featured.length - 1 ? totalKm : km,
       hasPhoto,
-      caption: captionOf(
-        leg,
-        story,
-        featured.slice(0, i).some((earlier) => earlier.to.name === leg.from.name),
-      ),
+      poster: place ? { place, from, to } : null,
+      caption: homeward[i]
+        ? { title: nameOf(leg.from), detail: `back to ${nameOf(leg.to)}` }
+        : { title: nameOf(leg.to), detail: `from ${nameOf(leg.from)}` },
     };
   });
   return { legs, back: clock, duration: clock + PULL_BACK + ENDING, totalKm };
@@ -190,12 +212,13 @@ function cameraPath(plan: FilmPlan, routes: Route[], story: ShareStory): Key[] {
     { at: 0, lon: first.lon - 18, lat: first.lat * 0.55, R: 410 },
     { at: OPENING, lon: first.lon, lat: first.lat * 0.92, R: Math.min(closeness(routes[0].span), 760) },
   ];
-  plan.legs.forEach(({ leg, start, land, leave }, i) => {
+  plan.legs.forEach(({ leg, begin, start, land, leave }, i) => {
     const R = closeness(routes[i].span);
     const before = plan.legs[i - 1]?.leg.to;
     if (before && (before.lon !== leg.from.lon || before.lat !== leg.from.lat)) {
-      keys.push({ at: start + 0.05, lon: leg.from.lon, lat: leg.from.lat * 0.92, R: Math.min(R, 700) });
+      keys.push({ at: begin + 0.05, lon: leg.from.lon, lat: leg.from.lat * 0.92, R: Math.min(R, 700) });
     }
+    if (start - begin > 1) keys.push({ at: start, lon: leg.from.lon, lat: leg.from.lat * 0.92, R: Math.min(R, 700) * 1.04 });
     const middle = routes[i].at(0.5);
     keys.push({ at: mix(start, land, 0.5), lon: middle.lon, lat: middle.lat * 0.92, R });
     keys.push({ at: land + 0.1, lon: leg.to.lon, lat: leg.to.lat * 0.92, R: R * 1.04 });
@@ -256,6 +279,21 @@ function drawPostcard(
   g.restore();
 }
 
+/** The poster springs up from the place, and settles a little askew. */
+function drawPrint(g: CanvasRenderingContext2D, card: HTMLCanvasElement, shown: number, tilt: number) {
+  if (shown <= 0) return;
+  g.save();
+  g.globalAlpha = clamp(shown * 1.6);
+  g.translate(WIDTH / 2, HEIGHT * 0.54 - 10 + 150 * (1 - shown));
+  g.rotate(tilt * shown);
+  g.scale(mix(0.45, 1, shown), mix(0.45, 1, shown));
+  const [x, y] = [-CARD.width / 2, -CARD.height / 2];
+  g.fillStyle = 'rgba(4,20,22,.32)';
+  g.fillRect(x + 12, y + 18, CARD.width, CARD.height);
+  g.drawImage(card, x, y);
+  g.restore();
+}
+
 /**
  * The film: the whole planet, one flight at a time, then every route with
  * the totals. Nothing is remembered between frames, so an exporter can ask
@@ -268,7 +306,13 @@ export async function createFilm(
   const all = story.trips.flatMap((trip) => trip.legs);
   if (all.length === 0) throw new ShareStudioError('Add a journey to make a film');
   const photos = opts.photos ?? new Map<number, HTMLImageElement>();
-  const names = [story.title, story.period, ...all.flatMap((l) => [l.from.name, l.to.name])].join('');
+  const names = [
+    story.title,
+    story.period,
+    'back to from',
+    ...story.countries.map((c) => c.name),
+    ...all.flatMap((l) => [l.from, l.to]).flatMap((p) => [p.name, nameOf(p)]),
+  ].join('');
   const [world] = await Promise.all([
     loadStudioWorld(),
     loadStudioFonts([...new Set(names + 'Aa0,')].join('')),
@@ -277,6 +321,9 @@ export async function createFilm(
 
   const usable = [...photos].filter(([, image]) => image.width > 0 && image.height > 0);
   const plan = planFilm(story, new Set(usable.map(([id]) => id)));
+  const cards = new Map(
+    plan.legs.flatMap(({ leg, poster }) => (poster ? [[leg, printCard(poster.place)] as const] : [])),
+  );
   const routes = plan.legs.map(({ leg }) => routeOf(leg));
   const keys = cameraPath(plan, routes, story);
   const everyRoute = uniqueRoutes(all);
@@ -290,8 +337,8 @@ export async function createFilm(
     if (iso && canLight.has(iso) && !born.has(iso)) born.set(iso, at);
   };
   light(plan.legs[0].leg.from.iso3, -1);
-  plan.legs.forEach(({ leg, start, land }) => {
-    light(leg.from.iso3, start);
+  plan.legs.forEach(({ leg, begin, land }) => {
+    light(leg.from.iso3, begin);
     light(leg.to.iso3, land - 0.12);
   });
   story.lit.forEach((iso) => light(iso, plan.back + 0.5));
@@ -341,7 +388,7 @@ export async function createFilm(
       });
     });
     const reached = new Set(
-      plan.legs.flatMap(({ leg, start: from, land }) => [
+      plan.legs.flatMap(({ leg, begin: from, land }) => [
         ...(s >= from ? [`${leg.from.lon},${leg.from.lat}`] : []),
         ...(s >= land ? [`${leg.to.lon},${leg.to.lat}`] : []),
       ]),
@@ -355,7 +402,7 @@ export async function createFilm(
       g.globalAlpha = 1;
     }
 
-    const index = plan.legs.findIndex(({ start: from, leave }) => s >= from - 0.1 && s < leave - 0.1);
+    const index = plan.legs.findIndex(({ begin: from, leave }) => s >= from - 0.1 && s < leave - 0.1);
     const current = index >= 0 ? plan.legs[index] : null;
     if (current) {
       const { leg, start: from, land } = current;
@@ -378,6 +425,12 @@ export async function createFilm(
         const shown = Math.min(clamp((s - land - 0.12) / 0.25), clamp((current.leave - 0.1 - s) / 0.25));
         drawPostcard(g, photo, ease(shown), index % 2 ? 0.05 : -0.05);
       }
+      const card = cards.get(leg);
+      if (card && current.poster) {
+        const { from: up, to: down } = current.poster;
+        const shown = Math.min(clamp((s - up) / 0.24), clamp((down - s) / 0.18));
+        drawPrint(g, card, ease(shown), index % 2 ? 0.035 : -0.035);
+      }
     }
 
     for (const [y0, y1] of [[580, 0], [HEIGHT - 520, HEIGHT]]) {
@@ -397,8 +450,8 @@ export async function createFilm(
       drawText(g, story.period, WIDTH / 2, 356, 56, MIST, centre);
     } else if (s < plan.back + 0.35) {
       // The caption changes hands while the plane is on the ground.
-      const caption = [...plan.legs].reverse().find(({ start: from }) => s >= from - 0.1) ?? plan.legs[0];
-      const shown = Math.min(clamp((s - caption.start + 0.1) / 0.25), 1 - clamp((s - plan.back) / 0.35));
+      const caption = [...plan.legs].reverse().find(({ begin: from }) => s >= from - 0.1) ?? plan.legs[0];
+      const shown = Math.min(clamp((s - caption.begin + 0.1) / 0.25), 1 - clamp((s - plan.back) / 0.35));
       g.globalAlpha = shown;
       drawText(g, caption.caption.title, WIDTH / 2, 256 + 24 * (1 - shown), 132, CREAM, big);
       drawText(g, caption.caption.detail, WIDTH / 2, 340, 48, MIST, centre);

@@ -85,4 +85,20 @@ describe('planFilm', () => {
     const both = planFilm(story([leg(1, 900), { ...back, id: 2 }]));
     expect(both.legs[1].caption).toEqual({ title: 'Home', detail: 'from Stop 1' });
   });
+
+  it('holds up a poster once per place, before leaving one we never landed in', () => {
+    const at = (name: string, iso3: string, lon: number, lat: number) => ({ name, code: null, lon, lat, iso3: asAlpha3(iso3) });
+    const [varna, budapest, vienna] = [at('Varna', 'BGR', 27.8, 43.2), at('Budapest', 'HUN', 19.2, 47.4), at('Vienna', 'AUT', 16.5, 48.1)];
+    const pairs = [[varna, budapest], [budapest, varna], [varna, budapest], [budapest, varna], [vienna, varna]];
+    const year = {
+      ...story(pairs.map(([from, to], i) => ({ ...leg(i, 900), from, to }))),
+      countries: ['HUN', 'AUT'].map((iso3) => ({ iso3: asAlpha3(iso3), name: iso3, continent: 'Europe' as const })),
+      lit: ['BGR', 'HUN', 'AUT'].map(asAlpha3),
+    };
+    const { legs } = planFilm(year);
+    expect(legs.map((l) => l.poster?.place.id ?? null)).toEqual(['HUN', null, null, null, 'AUT']);
+    expect(legs[0].poster!.from).toBeGreaterThan(legs[0].land);
+    expect(legs[4].poster!.from).toBeLessThan(legs[4].start);
+    legs.slice(1).forEach((l, i) => expect(l.begin).toBeCloseTo(legs[i].leave));
+  });
 });
